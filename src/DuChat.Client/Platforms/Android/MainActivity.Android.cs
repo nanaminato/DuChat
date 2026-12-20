@@ -28,6 +28,24 @@ public class MainActivity : Uno.UI.Runtime.Android.ApplicationActivity
 
     private BackHandler? handler;
 
+    // Android reapplies the activity theme when the window first receives focus.
+    public override void OnWindowFocusChanged(bool hasFocus)
+    {
+        base.OnWindowFocusChanged(hasFocus);
+        if (hasFocus) ApplyBars();
+    }
+
+    internal void ApplyBars()
+    {
+        Window?.DecorView.Post(() =>
+        {
+            if (Window is not { } window || IsDestroyed) return;
+            using var bars = new AndroidX.Core.View.WindowInsetsControllerCompat(window, window.DecorView);
+            bars.AppearanceLightStatusBars = !Palette.Dark;
+            bars.AppearanceLightNavigationBars = !Palette.Dark;
+        });
+    }
+
     protected override void OnNewIntent(Intent? intent)
     {
         base.OnNewIntent(intent);

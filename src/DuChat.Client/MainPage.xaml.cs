@@ -33,7 +33,11 @@ public sealed partial class MainPage : Page
         Wallpaper.SizeChanged += (_, _) => DrawWallpaper();
         ActualThemeChanged += (_, _) =>
         {
-            if (prefs.Str("mode") == "" && signedIn && Dark != (Application.Current.RequestedTheme == ApplicationTheme.Dark)) ApplyTheme();
+            if (prefs.Str("mode") != "" || Dark == (ActualTheme == ElementTheme.Dark)) return;
+            ApplyTheme();
+            if (!signedIn) refreshLogin?.Invoke();
+            if (choosingLanguage) _ = ChooseLanguage();
+            else if (renderingAppearance) _ = Appearance();
         };
         KeyDown += (_, e) => { if (e.Key == VirtualKey.Escape) e.Handled = Back(); };
         pulse.Tick += async (_, _) =>
@@ -88,27 +92,47 @@ public sealed partial class MainPage : Page
     private static JsonObject Parse(string value) => value.Length == 0 ? Obj() : JsonNode.Parse(value)!.AsObject();
     private void ApplyTheme()
     {
-        Dark = prefs.Str("mode") == "dark" || (prefs.Str("mode") == "" && Application.Current.RequestedTheme == ApplicationTheme.Dark);
-        English = prefs.Flag("english");
-        Accent = prefs.Str("accent") == "" ? "2996D4" : prefs.Str("accent");
-        RequestedTheme = Dark ? ElementTheme.Dark : ElementTheme.Light;
+        SelectLanguage(prefs);
+        RequestedTheme = prefs.Str("mode") switch
+        {
+            "dark" => ElementTheme.Dark, "light" => ElementTheme.Light, _ => ElementTheme.Default
+        };
+        Configure(prefs, RequestedTheme == ElementTheme.Dark ||
+            (RequestedTheme == ElementTheme.Default && ActualTheme == ElementTheme.Dark));
+#if __ANDROID__
+        Droid.MainActivity.Foreground?.ApplyBars();
+#endif
         Safe.Background = Rail.Background = Paint(Paper);
         Rail.BorderBrush = Paint(Line);
-        Conversation.Background = Paint(Dark ? "0F1C29" : prefs.Str("wall") == "" ? "DCECF3" : prefs.Str("wall"));
+        Conversation.Background = Paint(Wall);
         DrawWallpaper();
-        if (signedIn) { BuildRail(); DrawRoom(); }
+        if (!signedIn) return;
+        var draft = input?.Text;
+        double? offset = Room != null && history != null && history.ScrollableHeight - history.VerticalOffset > 70
+            ? history.VerticalOffset : null;
+        BuildRail();
+        DrawRoom();
+        if (input != null && draft != null) input.Text = draft;
+        if (offset.HasValue && history != null)
+        {
+            var view = history;
+            DispatcherQueue.TryEnqueue(() => { if (view == history) view.ChangeView(null, offset.Value, null, true); });
+        }
     }
-    private void Login(bool register = false)
+    private void Login(bool register = false, string? serverValue = null, string loginValue = "", string passwordValue = "", string inviteValue = "")
     {
         ApplyTheme();
         Shell.Visibility = Visibility.Collapsed;
         Access.Visibility = Visibility.Visible;
         Access.Background = Paint(Field);
         Access.Children.Clear();
-        var address = Input(T("服务器地址", "Server address"), Server, 240);
-        var name = Input(T("账号", "Username"), "", 32);
-        var password = Secret(T("密码 · 至少 10 位", "Password · 10+ characters"));
-        var invite = Secret(T("邀请码", "Invite code"));
+        var address = Input(T("ServerAddress"), serverValue ?? Server, 240);
+        var name = Input(T("Username"), loginValue, 32);
+        var password = Secret(T("Password10Characters"));
+        var invite = Secret(T("InviteCode"));
+        password.Password = passwordValue;
+        invite.Password = inviteValue;
+        refreshLogin = () => Login(register, address.Text, name.Text, password.Password, invite.Password);
         var logo = new Image { Width = 78, Height = 78, Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/duchat.png")) };
         var title = Label("DuChat", 30, Ink, true);
         title.HorizontalAlignment = HorizontalAlignment.Center;
@@ -117,11 +141,11 @@ public sealed partial class MainPage : Page
         body.Children.Add(name);
         body.Children.Add(password);
         if (register) body.Children.Add(invite);
-        var submit = Primary(register ? T("注册并登录", "Create account") : T("登录", "Sign in"), async () =>
+        var submit = Primary(register ? T("CreateAccount") : T("SignIn"), async () =>
         {
             var origin = ChatApi.ParseServer(address.Text);
             if (!origin.IsLoopback && origin.Scheme != "https")
-                throw new InvalidDataException(T("远程服务器请使用 HTTPS", "Use HTTPS for remote servers"));
+                throw new InvalidDataException(T("UseHTTPSForRemoteServers"));
             if (api != null) await api.DisposeAsync();
             api = new ChatApi(origin);
             var data = Obj(("name", name.Text.Trim()), ("password", password.Password));
@@ -139,10 +163,11 @@ public sealed partial class MainPage : Page
             await Enter();
         });
         body.Children.Add(submit);
-        body.Children.Add(Tap(Label(register ? T("已有账号，去登录", "Already registered? Sign in") : T("使用邀请码注册", "Register with invite code"), 14, Link),
+        body.Children.Add(Tap(Label(register ? T("AlreadyRegisteredSignIn") : T("RegisterWithInviteCode"), 14, Link),
             () => { Login(!register); return Task.CompletedTask; }));
-        body.Children.Add(Tap(Label(T("English", "简体中文"), 14, Soft), async () =>
-        { prefs["english"] = !English; await Device.Save("preferences", prefs.ToJsonString()); Login(register); }));
+        var options = Row(0, Tap(Across(8, Glyph("\uE774", Link, 16), Label(LanguageName, 14, Link)), ChooseLanguage),
+            Tap(Across(8, Glyph("\uE790", Link, 16), Label(T("Theme"), 14, Link)), Appearance));
+        body.Children.Add(options);
         var card = Box(body, Paper, 26, 28, 32);
         card.MaxWidth = 396;
         card.Margin = new(14, 24, 14, 24);
@@ -166,6 +191,8 @@ public sealed partial class MainPage : Page
         friends = await api.Call("friends");
         PurgeHistory();
         signedIn = true;
+        refreshLogin = null;
+        await Close();
         Access.Children.Clear();
         Access.Visibility = Visibility.Collapsed;
         Shell.Visibility = Visibility.Visible;
@@ -292,7 +319,7 @@ public sealed partial class MainPage : Page
         for (double y = 18, row = 0; y < Wallpaper.ActualHeight - 30; y += spacing * .9, row++)
             for (double x = 18 + (row % 2) * spacing * .48; x < Wallpaper.ActualWidth - 40; x += spacing)
             {
-                var shape = Glyph(icons[random.Next(icons.Length)], Dark ? "86B2C6" : "49778B", random.Next(17, 29));
+                var shape = Glyph(icons[random.Next(icons.Length)], Palette.Colors.Pattern, random.Next(17, 29));
                 shape.Opacity = Dark ? .09 : .095;
                 shape.RenderTransformOrigin = new Windows.Foundation.Point(.5, .5);
                 shape.RenderTransform = new RotateTransform { Angle = random.Next(-36, 37) };

@@ -26,6 +26,12 @@
 | `Services/ChatApi.cs` | HTTP、Cookie、SignalR，以及裁剪构建需要的 JSON 元数据 |
 | `Services/Device.cs`、`Platforms/` | Windows DPAPI、Android Keystore、浏览器 IndexedDB、系统返回与推送 |
 
+## 主题和本地化
+
+`Themes.cs` 为每套主题提供日间与夜间颜色，`Palette.cs` 合并本机的强调色与背景覆盖项，`Appearance.cs` 提供三端共用的预览和切换界面。语言选择与外观配置独立。明暗模式切换时保留原来的输入内容。
+
+`Localization/*.json` 作为程序集资源打包。界面通过 `TextCatalog.T` 按键读取，缺少条目时回退到简体中文。新增语言时在 `Services/TextCatalog.cs` 添加显示名及区域匹配，在 `tests/localization.py` 注册资源名并检查键集合。权限、通知和文件夹的选项顺序与后端字段对应，使用半角逗号分隔。
+
 ## 同步与存储
 
 来自 SignalR 的事件合并后重读服务器状态，断线重连和恢复前台时再核对。切换聊天会使前一个历史请求失效。打开置顶消息或搜索结果不会把后续内容标为已读。发送前持久化正文、附件和请求 ID，若服务器已保存但客户端丢失响应，用原 ID 重试。权限等不可重试错误在气泡上提供重试或移除操作。

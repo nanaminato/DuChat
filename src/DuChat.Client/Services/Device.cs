@@ -21,6 +21,9 @@ internal static partial class Device
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool MessageBeep(uint type);
     internal static void Notify() { if (OperatingSystem.IsWindows()) MessageBeep(0x40); }
 #endif
+    public static string LanguageTag => OperatingSystem.IsBrowser() && browserLanguage.Length > 0
+        ? browserLanguage : System.Globalization.CultureInfo.CurrentUICulture.Name;
+    private static string browserLanguage = "";
     public static string Origin = "http://127.0.0.1:5190";
     public static string Target = "";
     public static string Scope(string value) =>
@@ -30,12 +33,14 @@ internal static partial class Device
 #if __WASM__
         await JSHost.ImportAsync("duchat", "/duchat.js");
         Origin = Address();
+        browserLanguage = BrowserLanguage();
         Target = Query();
 #else
         await Task.CompletedTask;
 #endif
     }
 #if __WASM__
+    [JSImport("language","duchat")] internal static partial string BrowserLanguage();
     [JSImport("address","duchat")] internal static partial string Address();
     [JSImport("query","duchat")] internal static partial string Query();
     [JSImport("read","duchat")] internal static partial Task<string> Read(string key);

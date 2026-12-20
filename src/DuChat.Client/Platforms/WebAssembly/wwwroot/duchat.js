@@ -1,3 +1,4 @@
+export const language = () => navigator.language;
 export const address = () => location.origin;
 export const query = () => location.search;
 function transaction(key, value) {

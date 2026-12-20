@@ -19,12 +19,12 @@ public class PushService : FirebaseMessagingService
         }
         var project = (await api.Call("settings/fcm")).Str("project");
         if (project == "" || Firebase.FirebaseApp.InitializeApp(Android.App.Application.Context)?.Options.ProjectId != project)
-            throw new InvalidDataException(T("请先配置匹配的 Firebase 项目", "Firebase project is missing or mismatched"));
+            throw new InvalidDataException(T("FirebaseProjectIsMissingOrMismatched"));
         if (OperatingSystem.IsAndroidVersionAtLeast(33) && MainActivity.Foreground is { } activity &&
             activity.CheckSelfPermission(Android.Manifest.Permission.PostNotifications) != Android.Content.PM.Permission.Granted)
         {
             activity.RequestPermissions([Android.Manifest.Permission.PostNotifications], 51);
-            throw new InvalidDataException(T("允许通知后请再次点击开启", "Enable again after granting permission"));
+            throw new InvalidDataException(T("EnableAgainAfterGrantingPermission"));
         }
         await FirebaseMessaging.Instance.Register().AsAsync();
         var id = await Firebase.Installations.FirebaseInstallations.Instance.GetId().AsAsync<Java.Lang.String>();

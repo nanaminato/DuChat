@@ -20,7 +20,7 @@ public sealed partial class MainPage
     private string Destination => thread?.Str("groupId") ?? selected;
     private bool CanSend => thread == null ? Room.Flag("canPost") : thread.Flag("canComment") && !thread.Flag("closed");
     private static bool Right(JsonObject room, int bit) => (room.Num("channelRights") & bit) != 0;
-    private static string Summary(JsonObject m) => m.Flag("deleted") ? T("消息已删除", "Message deleted")
+    private static string Summary(JsonObject m) => m.Flag("deleted") ? T("MessageDeleted")
         : m.Str("text") != "" ? m.Str("text") : m["attachment"].Str("name");
     private static string MessagePath(JsonObject m) => $"rooms/{m.Str("roomId")}/messages/{m.Seq()}";
     private void ClearChat()
@@ -51,7 +51,7 @@ public sealed partial class MainPage
             if (expected + 1 != request || selected != id) return;
             messages = snapshots[id].Rows().Where(m => at == 0 || m.Seq() <= at).ToList();
             DrawMessages();
-            Toast(T("离线 · 最近的本机记录", "Offline · Local history"));
+            Toast(T("OfflineLocalHistory"));
         }
     }
     private async Task Comments(JsonObject room, long seq)
@@ -133,7 +133,7 @@ public sealed partial class MainPage
         Chat.Children.Clear();
         if (Room == null)
         {
-            var hint = Box(Label(T("选择一个会话，开始聊天", "Select a chat to start messaging"), 14, "FFFFFF", true), "80537486", 22, 18, 8);
+            var hint = Box(Label(T("SelectAChatToStartMessaging"), 14, "FFFFFF", true), "80537486", 22, 18, 8);
             hint.VerticalAlignment = VerticalAlignment.Center;
             hint.HorizontalAlignment = HorizontalAlignment.Center;
             Chat.Children.Add(hint);
@@ -154,15 +154,15 @@ public sealed partial class MainPage
     {
         if (Room is not { } room) return;
         header.Children.Clear();
-        var back = Icon("\uE72B", T("返回", "Back"), () => { Back(); return Task.CompletedTask; });
+        var back = Icon("\uE72B", T("Back"), () => { Back(); return Task.CompletedTask; });
         if (Wide && thread == null && jump == 0) back.Visibility = Visibility.Collapsed;
         var text = Stack(1, Label(Title(room), 17, Ink, true), Label(thread == null ? Kind(room) :
-            $"{thread.Num("count")} " + T("条评论", "comments"), 13, Soft));
+            CommentCount(thread.Num("count")), 13, Soft));
         var title = Row(1, Avatar(room, 42), text);
         title.ColumnSpacing = 11;
         var bar = Row(1, back, Tap(title, () => Details(room), 5, 0),
-            Icon("\uE721", T("搜索", "Search"), () => Search(selected)),
-            Icon("\uE712", T("更多", "More"), () => Details(room)));
+            Icon("\uE721", T("Search"), () => Search(selected)),
+            Icon("\uE712", T("More"), () => Details(room)));
         bar.Margin = new(Wide ? 14 : 5, 10, 10, 10);
         var lines = Stack(0, bar);
         if (thread != null)
@@ -172,18 +172,18 @@ public sealed partial class MainPage
             {
                 var path = threadPath;
                 bool following = thread.Flag("following"), closed = thread.Flag("closed");
-                actions.Children.Add(Tap(Label(following ? T("取消关注", "Unfollow") : T("关注评论", "Follow"), 14, Link), async () =>
+                actions.Children.Add(Tap(Label(following ? T("Unfollow") : T("Follow"), 14, Link), async () =>
                 { await api.Call(path + "/follow", Obj(("following", !following)), "PUT"); await Fetch(); }));
-                if (Right(room, 64)) actions.Children.Add(Tap(Label(closed ? T("开放评论", "Open comments") : T("关闭评论", "Close comments"), 14, Link), async () =>
+                if (Right(room, 64)) actions.Children.Add(Tap(Label(closed ? T("OpenComments") : T("CloseComments"), 14, Link), async () =>
                 { await api.Call($"channels/{selected}/posts/{post}/discussion", Obj(("open", closed)), "PUT"); await Fetch(); }));
             }
-            actions.Children.Add(Tap(Label(T("返回原文", "Original post"), 14, Link), () => Open(selected, post)));
+            actions.Children.Add(Tap(Label(T("OriginalPost"), 14, Link), () => Open(selected, post)));
             lines.Children.Add(actions);
         }
         else if (room.Num("pinnedMessage") is > 0 and var pin)
         {
             var found = messages.Find(m => m.Seq() == pin);
-            var link = Row(1, Glyph("\uE718", Link, 16), Label(T("置顶消息  ", "Pinned  ") + (found == null ? "#" + pin : Summary(found)), 14, Link));
+            var link = Row(1, Glyph("\uE718", Link, 16), Label(T("Pinned") + (found == null ? "#" + pin : Summary(found)), 14, Link));
             link.ColumnSpacing = 10;
             lines.Children.Add(Tap(link, () => Open(selected, pin), 20, 7, Field, 0));
         }
@@ -204,14 +204,14 @@ public sealed partial class MainPage
             timeline.Children.Add(label);
         }
         if (messages.Count >= 50 && messages[0].Seq() > 1 && (thread == null || messages.Count < thread.Num("count")))
-            Center(Tap(Label(T("加载更早的消息", "Earlier messages"), 13, "FFFFFF"), () => Fetch(true), 4, 2));
+            Center(Tap(Label(T("EarlierMessages"), 13, "FFFFFF"), () => Fetch(true), 4, 2));
         string date = "";
         foreach (var msg in messages)
         {
             if (DateTimeOffset.TryParse(msg.Str("sentAt"), out var stamp))
             {
                 var day = stamp.LocalDateTime;
-                string heading = day.Date == DateTime.Today ? T("今天", "Today") : day.ToString(English ? "MMM d, yyyy" : "yyyy年M月d日");
+                string heading = DateLabel(day);
                 if (date != heading) { Center(Label(heading, 12, "FFFFFF", true)); date = heading; }
             }
             timeline.Children.Add(Bubble(room, msg));
@@ -220,15 +220,15 @@ public sealed partial class MainPage
         {
             var id = item.Id();
             if (messages.Any(m => m.Str("clientId") == id)) continue;
-            var note = item.Flag("failed") ? T("发送失败，点击重试", "Failed · Retry") : T("待发送", "Pending");
+            var note = item.Flag("failed") ? T("FailedRetry") : T("Pending");
             var waiting = Tap(Stack(3, Label(item.Str("text") + item.Str("name"), 15, Ink, wrap: true), Label(note, 12, Danger)),
                 () => Pending(item), 14, 8, Paper, 16);
             waiting.MaxWidth = Math.Max(190, (ActualWidth - Sidebar.Width.Value) * .74);
             waiting.HorizontalAlignment = HorizontalAlignment.Right;
             timeline.Children.Add(waiting);
         }
-        if (messages.Count == 0 && timeline.Children.Count == 0) Center(Label(T("还没有消息", "No messages yet"), 13, "FFFFFF"));
-        if (jump > 0) Center(Tap(Label(T("回到最新消息", "Latest messages"), 14, "FFFFFF", true), () => Open(selected), 6, 2));
+        if (messages.Count == 0 && timeline.Children.Count == 0) Center(Label(T("NoMessagesYet"), 13, "FFFFFF"));
+        if (jump > 0) Center(Tap(Label(T("LatestMessages"), 14, "FFFFFF", true), () => Open(selected), 6, 2));
         var view = history;
         DispatcherQueue.TryEnqueue(() =>
         {
@@ -242,12 +242,12 @@ public sealed partial class MainPage
         bool own = msg.Str("sender") == user;
         var box = Stack(3);
         if (!own && room.Str("type") != "direct") box.Children.Add(Label(msg.Str("sender"), 13, Link, true));
-        if (msg.Str("forwardedFrom") != "") box.Children.Add(Label(T("转发自 ", "From ") + msg.Str("forwardedFrom"), 13, Link));
+        if (msg.Str("forwardedFrom") != "") box.Children.Add(Label(T("From") + msg.Str("forwardedFrom"), 13, Link));
         if (msg.Num("replyTo") is > 0 and var quote)
         {
             var original = messages.Find(m => m.Seq() == quote);
-            box.Children.Add(Tap(Label(original == null ? T("回复 #", "Reply #") + quote : original.Str("sender") + "  " + Summary(original), 13, Link),
-                () => Open(msg.Str("roomId"), quote), 7, 4, Dark ? "403886B3" : "16147EBB", 6));
+            box.Children.Add(Tap(Label(original == null ? T("ReplyNumber") + quote : original.Str("sender") + "  " + Summary(original), 13, Link),
+                () => Open(msg.Str("roomId"), quote), 7, 4, (Dark ? "40" : "16") + Accent, 6));
         }
         if (msg["attachment"] is JsonObject file && !msg.Flag("deleted"))
         {
@@ -268,17 +268,17 @@ public sealed partial class MainPage
         if (!msg.Flag("deleted") && (msg.Flag("discussionRoot") || (thread == null && counts.ContainsKey(msg.Seq()))))
         {
             var info = counts.GetValueOrDefault(msg.Seq());
-            var caption = info == null ? T("查看讨论", "Discussion") : info.Num("count") + T(" 条评论", " comments") +
-                (info.Num("unread") > 0 ? " · " + info.Num("unread") + T(" 未读", " unread") : "") + (info.Flag("closed") ? T(" · 已关闭", " · Closed") : "");
+            var caption = info == null ? T("Discussion") : CommentCount(info.Num("count")) +
+                (info.Num("unread") > 0 ? " · " + info.Num("unread") + T("UnreadSuffix") : "") + (info.Flag("closed") ? T("Closed") : "");
             box.Children.Add(Tap(Label(caption, 13, Link, true), () => Comments(room, msg.Seq()), 2, 4));
         }
-        string time = (msg.Flag("edited") ? T("已编辑 ", "edited ") : "") + msg.Stamp().Split(' ').Last();
-        var meta = Across(5, Label(time, 11, own ? Dark ? "8DD8CA" : "488A67" : Soft));
-        if (own) meta.Children.Add(Glyph("\uE73E", Dark ? "8DD8CA" : "488A67", 12));
+        string time = (msg.Flag("edited") ? T("Edited") : "") + msg.Stamp().Split(' ').Last();
+        var meta = Across(5, Label(time, 11, own ? Palette.Colors.Receipt : Soft));
+        if (own) meta.Children.Add(Glyph("\uE73E", Palette.Colors.Receipt, 12));
 
         meta.HorizontalAlignment = HorizontalAlignment.Right;
         box.Children.Add(meta);
-        string color = own ? Dark ? "215651" : "D9F9CE" : Paper;
+        string color = own ? Palette.Colors.Outgoing : Paper;
         var b = Tap(box, () => Actions(msg), 13, 7, msg.Seq() == jump ? Dark ? "55492B" : "FFF0B7" : color, 17);
         b.CornerRadius = own ? new(17, 17, 4, 17) : new(17, 17, 17, 4);
         b.MaxWidth = Math.Clamp((ActualWidth - Sidebar.Width.Value) * (Wide ? .72 : .82), 160, 570);
@@ -298,31 +298,31 @@ public sealed partial class MainPage
         var path = MessagePath(msg);
         bool channel = thread == null && room.Str("type") == "channel";
         bool own = msg.Str("sender") == user;
-        if (CanSend) box.Children.Add(Option("\uE97A", T("回复", "Reply"), () => Quote(msg, false)));
-        if (msg.Str("text") != "") box.Children.Add(Option("\uE8C8", T("复制", "Copy"), async () =>
+        if (CanSend) box.Children.Add(Option("\uE97A", T("Reply"), () => Quote(msg, false)));
+        if (msg.Str("text") != "") box.Children.Add(Option("\uE8C8", T("Copy"), async () =>
         {
             var data = new DataPackage();
             data.SetText(msg.Str("text"));
             Clipboard.SetContent(data);
             await Close();
         }));
-        if (msg["attachment"] != null) box.Children.Add(Option("\uE896", T("下载", "Download"), () => Download(msg)));
-        box.Children.Add(Option("\uE72A", T("转发", "Forward"), () => ForwardTo(msg)));
-        box.Children.Add(Option("\uE734", T("收藏", "Save"), async () => await Forward(msg, (await api.Call("saved", Obj())).Id())));
+        if (msg["attachment"] != null) box.Children.Add(Option("\uE896", T("Download"), () => Download(msg)));
+        box.Children.Add(Option("\uE72A", T("Forward"), () => ForwardTo(msg)));
+        box.Children.Add(Option("\uE734", T("Bookmark"), async () => await Forward(msg, (await api.Call("saved", Obj())).Id())));
         if (thread == null && (channel ? Right(room, 8) : room.Flag("canPost")))
         {
             bool pinned = room.Num("pinnedMessage") == msg.Seq();
-            box.Children.Add(Option("\uE718", pinned ? T("取消置顶", "Unpin") : T("置顶", "Pin"), () => Change(path + "/pin", Obj(("value", !pinned)))));
+            box.Children.Add(Option("\uE718", pinned ? T("Unpin") : T("Pin"), () => Change(path + "/pin", Obj(("value", !pinned)))));
         }
         if (channel ? Right(room, 2) : own)
-            box.Children.Add(Option("\uE70F", T("编辑", "Edit"), () => Quote(msg, true)));
+            box.Children.Add(Option("\uE70F", T("Edit"), () => Quote(msg, true)));
         if (channel ? Right(room, 4) : own || room.Flag("canModerate"))
-            box.Children.Add(Option("\uE74D", T("删除", "Delete"), () => Ask(T("删除这条消息？", "Delete message?"), () => Change(path + "/delete", Obj())), danger: true));
+            box.Children.Add(Option("\uE74D", T("Delete"), () => Ask(T("DeleteMessage"), () => Change(path + "/delete", Obj())), danger: true));
         return Task.CompletedTask;
     }
     private Task ForwardTo(JsonObject msg)
     {
-        var box = Show(T("转发到", "Forward to"));
+        var box = Show(T("ForwardTo"));
         foreach (var r in rooms.Rows().Where(r => r.Flag("canPost")))
             box.Children.Add(Option("\uE8BD", Title(r), () => Forward(msg, r.Id())));
         return Task.CompletedTask;
@@ -331,7 +331,7 @@ public sealed partial class MainPage
     {
         await api.Call($"rooms/{target}/forward", Obj(("roomId", msg.Str("roomId")), ("sequence", msg.Seq()), ("clientId", Guid.NewGuid().ToString())));
         await Close();
-        Toast(T("已转发", "Forwarded"));
+        Toast(T("Forwarded"));
         await Refresh();
     }
     private async Task Change(string path, JsonNode data, string method = "POST")

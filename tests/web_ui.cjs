@@ -26,8 +26,48 @@ async function test(browser) {
     await page.goto(origin + '/chat');
     assert.equal((await unauthenticated).status(), 401);
     await page.waitForTimeout(900);
+    // Verify every language on the login page. Refresh to check device-local restoration.
+    async function choose(x, y) {
+      await page.mouse.click(x, y);
+      await page.waitForTimeout(380);
+    }
+    async function preferences() {
+      return page.evaluate(async () => {
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open('duchat-client');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        const read = db.transaction('state').objectStore('state').get('preferences');
+        return new Promise((resolve, reject) => {
+          read.onsuccess = () => { db.close(); resolve(JSON.parse(read.result)); };
+          read.onerror = () => reject(read.error);
+        });
+      });
+    }
+    await choose(490, 562);
+    for (const [y, id] of [[220, 'zh-TW'], [276, 'en'], [331, 'ja'], [163, 'zh-CN'], [390, 'es']]) {
+      await choose(870, y);
+      assert.equal((await preferences()).locale, id);
+    }
+    await choose(944, 445);
+    await choose(1065, 243);
+    await choose(932, 338);
+    const returning = response(api + 'me', 'GET', 45000);
+    await page.reload();
+    await returning;
+    await page.waitForTimeout(950);
+    const saved = await preferences();
+    assert.equal(saved.mode, 'dark');
+    assert.equal(saved.theme, 'iris');
+    assert.equal(saved.locale, 'es');
     await enter(500, 347, 'receiver');
     await enter(500, 404, password);
+    // Change appearance with both sign-in fields filled. A successful login checks retention.
+    await choose(705, 562);
+    await choose(850, 338);
+    await choose(1121, 31);
+    assert.equal((await preferences()).theme, 'pine');
     const socket = page.waitForEvent('websocket', ws => ws.url().endsWith('/hubs/chat'));
     await page.mouse.click(570, 459);
     await socket;

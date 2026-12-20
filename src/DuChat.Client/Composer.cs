@@ -31,14 +31,14 @@ public sealed partial class MainPage
         if (!writable)
         {
             input = null;
-            var bar = Stack(4, Label(thread.Flag("closed") ? T("评论已关闭", "Comments closed") : T("只读会话", "Read only"), 14, Soft));
+            var bar = Stack(4, Label(thread.Flag("closed") ? T("CommentsClosed") : T("ReadOnly"), 14, Soft));
 
             footer.Children.Add(Box(bar, Paper, 0, 16, 12));
             return;
         }
         var key = DraftKey;
         var quote = messages.Find(m => m.Seq() == (editing > 0 ? editing : reply));
-        var field = input = Input(T("输入消息", "Message"), editing > 0 ? quote.Str("text") : drafts.GetValueOrDefault(key, ""), 4000);
+        var field = input = Input(T("Message"), editing > 0 ? quote.Str("text") : drafts.GetValueOrDefault(key, ""), 4000);
         field.Background = Paint(Paper);
         field.AcceptsReturn = true;
         field.TextWrapping = TextWrapping.Wrap;
@@ -53,19 +53,19 @@ public sealed partial class MainPage
                 await Run(Send);
             }
         };
-        var attach = Icon("\uE723", T("添加附件", "Attach"), async () =>
+        var attach = Icon("\uE723", T("Attach"), async () =>
         {
             var file = await Pick();
             if (file != null && DraftKey == key) { attachment = file; Composer(); }
         });
         if (editing > 0) attach.Visibility = Visibility.Collapsed;
-        var row = Row(1, attach, field, Icon(editing > 0 ? "\uE73E" : "\uE724", T("发送", "Send"), Send, "FFFFFF", Accent, 42));
+        var row = Row(1, attach, field, Icon(editing > 0 ? "\uE73E" : "\uE724", T("Send"), Send, "FFFFFF", Accent, 42));
         var stack = Stack(0);
         if (reply > 0 || editing > 0 || attachment != null)
         {
-            string hint = (editing > 0 ? T("编辑  ", "Edit  ") : reply > 0 ? T("回复  ", "Reply  ") : "") +
+            string hint = (editing > 0 ? T("EditingPrefix") : reply > 0 ? T("ReplyPrefix") : "") +
                 (quote == null ? "" : Summary(quote)) + "  " + attachment?.Name;
-            var line = Row(0, Label(hint, 14, Link), Icon("\uE711", T("取消", "Cancel"), () =>
+            var line = Row(0, Label(hint, 14, Link), Icon("\uE711", T("Cancel"), () =>
             { editing = reply = 0; attachment = null; Composer(); return Task.CompletedTask; }));
             line.Margin = new(14, 0, 0, 0);
             stack.Children.Add(line);
@@ -153,12 +153,12 @@ public sealed partial class MainPage
                     if (source != api) return;
                     item["failed"] = true;
                     await Persist();
-                    Toast(ex.Message != "" ? ex.Message : T("发送失败，请检查权限", "Message rejected"));
+                    Toast(ex.Status == 403 ? T("MessageRejected") : ErrorMessage(ex));
                     DrawMessages();
                 }
                 catch (Exception ex) when (ex is TaskCanceledException or HttpRequestException or RequestError { Status: >= 500 })
                 {
-                    Toast(T("网络异常，恢复后自动重试", "Offline · Will retry"));
+                    Toast(T("OfflineWillRetry"));
                     return;
                 }
             }
@@ -167,11 +167,11 @@ public sealed partial class MainPage
     }
     private Task Pending(JsonObject item)
     {
-        var panel = Show(T("待发送消息", "Outbox"));
+        var panel = Show(T("Outbox"));
         panel.Children.Add(Label(item.Str("text") + " " + item.Str("name"), 15, wrap: true));
-        panel.Children.Add(Option("\uE72C", T("重试", "Retry"), async () =>
+        panel.Children.Add(Option("\uE72C", T("Retry"), async () =>
         { await Close(); item["failed"] = false; await Persist(); await Drain(); }));
-        if (!draining) panel.Children.Add(Option("\uE74D", T("移除", "Remove"), async () =>
+        if (!draining) panel.Children.Add(Option("\uE74D", T("Remove"), async () =>
         { await Close(); outbox.Remove(item.Id()); await Persist(); DrawMessages(); }, danger: true));
         return Task.CompletedTask;
     }
@@ -184,7 +184,7 @@ public sealed partial class MainPage
         var properties = await file.GetBasicPropertiesAsync();
         ulong max = avatar ? 1048576UL : 5242880UL;
         if (properties.Size == 0 || properties.Size > max)
-            throw new InvalidDataException(T("请选择非空文件，最大 ", "Choose a nonempty file up to ") + max / 1048576 + " MiB");
+            throw new InvalidDataException(T("ChooseANonemptyFileUpTo") + max / 1048576 + " MiB");
         using var stream = await file.OpenStreamForReadAsync();
         byte[] data = new byte[properties.Size];
         await stream.ReadExactlyAsync(data);
@@ -195,13 +195,13 @@ public sealed partial class MainPage
         string name = Path.GetFileName(msg["attachment"].Str("name"));
         var save = new FileSavePicker { SuggestedFileName = name };
         string ext = Path.GetExtension(name);
-        save.FileTypeChoices.Add(T("文件", "File"), new List<string> { ext == "" ? ".bin" : ext });
+        save.FileTypeChoices.Add(T("File"), new List<string> { ext == "" ? ".bin" : ext });
         var file = await save.PickSaveFileAsync();
         if (file == null) return;
         var bytes = await api.Bytes(MessagePath(msg) + "/attachment?download=true");
         await FileIO.WriteBytesAsync(file, bytes);
         await Close();
-        Toast(T("已保存", "Saved"));
+        Toast(T("Saved"));
     }
 
     private async Task Picture(Border host, string path)

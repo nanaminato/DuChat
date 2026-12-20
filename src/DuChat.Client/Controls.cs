@@ -18,23 +18,16 @@ public sealed partial class MainPage
         try { await action(); }
         catch (RequestError ex) when (source == api || !signedIn)
         {
-            if (ex.Status == 401 && signedIn) { await Reset(); Toast(T("登录已失效，请重新登录", "Session expired")); return; }
-            Toast(ex.Message.Length > 0 ? ex.Message : ex.Status switch
-            {
-                401 => T("账号或密码错误", "Invalid username or password"),
-                403 => T("无权操作、邀请码错误或会话受限", "Access denied or invalid invite"),
-                404 => T("内容不存在或已不可用", "Content unavailable"),
-                409 => T("操作冲突，请刷新后重试", "Conflict, please refresh"),
-                _ => T("请求失败 ", "Request failed ") + ex.Status
-            });
+            if (ex.Status == 401 && signedIn) { await Reset(); Toast(T("SessionExpired")); return; }
+            Toast(ErrorMessage(ex));
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine(ex);
             if (source == api || !signedIn) Toast(ex is HttpRequestException or TaskCanceledException
-                ? T("连接失败，请检查服务器和网络", "Check your connection and server")
-                : ex is FormatException ? T("请填写有效的服务器地址", "Invalid server address")
-                : ex is InvalidDataException ? ex.Message : T("操作失败，请重试", "Please try again") + " · " + ex.GetType().Name);
+                ? T("CheckYourConnectionAndServer")
+                : ex is FormatException ? T("InvalidServerAddress")
+                : ex is InvalidDataException ? ex.Message : T("PleaseTryAgain") + " · " + ex.GetType().Name);
         }
     }
     private Button Tap(UIElement child, Func<Task> action, double x = 10, double y = 8, string bg = "00000000", double radius = 10)
@@ -102,11 +95,12 @@ public sealed partial class MainPage
     }
     private StackPanel Show(string title, bool left = false)
     {
+        choosingLanguage = renderingAppearance = false;
         Sheet.Children.Clear();
         Sheet.Width = Math.Min(Math.Max(ActualWidth, 280), left ? 340 : 440);
         Sheet.HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         Sheet.Background = Paint(Paper);
-        var bar = Row(0, Label(title, 20, Ink, true), Icon("\uE711", T("关闭", "Close"), Close));
+        var bar = Row(0, Label(title, 20, Ink, true), Icon("\uE711", T("Close"), Close));
         bar.Margin = new(22, 12, 12, 8);
         var list = Stack(6);
         list.Margin = new(14, 4, 14, 26);
@@ -116,16 +110,17 @@ public sealed partial class MainPage
     }
     private Task Close()
     {
+        choosingLanguage = renderingAppearance = false;
         Overlay.Visibility = Visibility.Collapsed;
         Sheet.Children.Clear();
         return Task.CompletedTask;
     }
     private Task Ask(string title, Func<Task> action)
     {
-        var box = Show(T("请确认", "Confirm"));
+        var box = Show(T("ConfirmTitle"));
         box.Children.Add(Label(title, 16, wrap: true));
-        box.Children.Add(Primary(T("确定", "Confirm"), async () => { await Close(); await action(); }, true));
-        box.Children.Add(Option("\uE711", T("取消", "Cancel"), Close));
+        box.Children.Add(Primary(T("Confirm"), async () => { await Close(); await action(); }, true));
+        box.Children.Add(Option("\uE711", T("Cancel"), Close));
         return Task.CompletedTask;
     }
 }

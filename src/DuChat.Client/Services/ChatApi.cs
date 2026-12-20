@@ -34,7 +34,7 @@ internal static class Wire
     public static long Seq(this JsonNode n) => n.Num("sequence");
     public static string Stamp(this JsonNode n, string key = "sentAt") =>
         DateTimeOffset.TryParse(n.Str(key), out var dt) ? dt.LocalDateTime.ToString(
-            dt.LocalDateTime.Date == DateTime.Today ? "HH:mm" : "MM/dd HH:mm") : "";
+            dt.LocalDateTime.Date == DateTime.Today ? "HH:mm" : Locale == "es" ? "dd/MM HH:mm" : "MM/dd HH:mm", Culture) : "";
     public static bool Matches(JsonObject room, JsonObject? folder)
     {
         if (folder == null) return true;
@@ -124,7 +124,21 @@ internal sealed class ChatApi : IAsyncDisposable
     {
         if (response.IsSuccessStatusCode) return;
         string text = await response.Content.ReadAsStringAsync();
-        var reason = text.Length < 400 && text.StartsWith('"') ? JsonNode.Parse(text)?.ToString() : null;
+        string? reason = null;
+        if (text.Length < 400 && text.StartsWith('"')) reason = JsonNode.Parse(text)?.ToString();
+        if (text.Length < 400 && text.StartsWith('{') && response.Content.Headers.ContentType?.MediaType == "application/json")
+        {
+            var code = JsonNode.Parse(text).Str("code");
+            reason = code switch
+            {
+                "discussion_closed" => T("CommentsClosed"),
+                "group_silenced" => T("Muted"),
+                "communication_unavailable" => T("Unavailable"),
+                "username_taken" => T("NameTaken"),
+                "invalid_username" => T("InvalidRegistration"),
+                _ => null
+            };
+        }
         throw new RequestError((int)response.StatusCode, reason ?? "");
     }
 

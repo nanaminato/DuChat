@@ -7,15 +7,27 @@ internal static class Palette
 {
     public const string FontPath = "ms-appx:///Assets/Fonts/NotoSansSC.ttf";
     public static readonly FontFamily Face = new(FontPath);
-    public static bool Dark, English;
-    public static string Accent = "2996D4";
-    public static string T(string cn, string en) => English ? en : cn;
-    public static string Paper => Dark ? "172533" : "FFFFFF";
-    public static string Ink => Dark ? "F0F6FC" : "182B3B";
-    public static string Soft => Dark ? "9CAFC0" : "73889A";
-    public static string Field => Dark ? "233648" : "F0F4F7";
-    public static string Line => Dark ? "283949" : "E3EBF0";
-    public static string Link => Dark ? "70C7FF" : "147EBB";
+    public static bool Dark { get; private set; }
+    public static ChatTheme Theme { get; private set; } = ChatTheme.All[0];
+    public static ChatColors Colors => Theme.Colors(Dark);
+    public static string Accent { get; private set; } = Theme.Accent;
+    public static string Wall { get; private set; } = Colors.Wall;
+    public static string Paper => Colors.Paper;
+    public static string Ink => Colors.Ink;
+    public static string Soft => Colors.Soft;
+    public static string Field => Colors.Field;
+    public static string Line => Colors.Line;
+    public static string Link => Accent == Theme.Accent || Dark ? Colors.Link : Accent;
+
+    public static void Configure(JsonObject prefs, bool dark)
+    {
+        static bool Valid(string color) => color.Length == 6 && color.All(Uri.IsHexDigit);
+        Dark = dark;
+        Theme = ChatTheme.Find(prefs.Str("theme"));
+        Accent = Valid(prefs.Str("accent")) ? prefs.Str("accent") : Theme.Accent;
+        var wall = prefs.Str(dark ? "nightWall" : "wall");
+        Wall = Valid(wall) ? wall : Colors.Wall;
+    }
     public static string Danger => Dark ? "FF918C" : "CF4343";
     public static SolidColorBrush Paint(string rgb)
     {

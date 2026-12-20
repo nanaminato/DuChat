@@ -1,0 +1,137 @@
+namespace DuChat.Client;
+
+public sealed partial class MainPage
+{
+    private bool renderingAppearance;
+    private bool choosingLanguage;
+    private Action? refreshLogin;
+
+    private async Task SaveAppearance(Action change)
+    {
+        change();
+        prefs.Remove("english");
+        ApplyTheme();
+        if (!signedIn) refreshLogin?.Invoke();
+        if (choosingLanguage) await ChooseLanguage();
+        else await Appearance();
+        await Device.Save("preferences", prefs.ToJsonString());
+    }
+
+    private Task ChooseLanguage()
+    {
+        var box = Show(T("Language"));
+        choosingLanguage = true;
+        var preference = prefs.Str("locale");
+        void AddLanguage(string id, string title, string? note = null)
+        {
+            var selectedLanguage = id == preference;
+            var caption = Stack(2, Label(title, 16, selectedLanguage ? Link : Ink, selectedLanguage, true));
+            if (note != null) caption.Children.Add(Label(note, 13, Soft));
+            var item = Row(0, caption, Glyph(selectedLanguage ? "\uE73E" : "\uECCA", selectedLanguage ? Link : Soft, 17));
+            item.ColumnSpacing = 12;
+            box.Children.Add(Tap(item, () => SaveAppearance(() => prefs["locale"] = id),
+                15, 13, selectedLanguage ? Field : Paper, 14));
+        }
+        AddLanguage("system", T("FollowSystem"), Languages.First(x => x.Id == Resolve(Device.LanguageTag)).Name);
+        foreach (var language in Languages) AddLanguage(language.Id, language.Name);
+        box.Children.Add(Primary(T("Confirm"), Appearance));
+        return Task.CompletedTask;
+    }
+
+    private static Border PreviewLine(string text, string color, bool own)
+    {
+        var bubble = Box(Label(text, 14, Ink, wrap: true), color, 14, 12, 7);
+        bubble.HorizontalAlignment = own ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        bubble.CornerRadius = own ? new(14,14,3,14) : new(14,14,14,3);
+        return bubble;
+    }
+
+    private Task Appearance()
+    {
+        var box = Show(T("AppearanceAndLanguage"));
+        renderingAppearance = true;
+        var language = Row(1, Glyph("\uE774", Link), Label(T("Language"), 15, Ink, true),
+            Label(LanguageName, 14, Link), Glyph("\uE76C", Soft, 14));
+        language.ColumnSpacing = 12;
+        box.Children.Add(Tap(language, ChooseLanguage, 14, 12, Field, 12));
+
+        var sample = Stack(6, PreviewLine(T("PreviewIn"), Paper, false),
+            PreviewLine(T("PreviewOut"), Palette.Colors.Outgoing, true));
+        var samplePanel = Box(sample, Wall, 18, 14, 12);
+        box.Children.Add(samplePanel);
+        var modes = new Grid { ColumnSpacing = 4 };
+        foreach (var (key, caption) in new[] { ("", T("System")), ("light", T("Light")), ("dark", T("Dark")) })
+        {
+            var activeMode = prefs.Str("mode") == key;
+            var text = Label(caption, 14, activeMode ? "FFFFFF" : Ink, activeMode);
+            text.HorizontalAlignment = HorizontalAlignment.Center;
+            var button = Tap(text, () => SaveAppearance(() => prefs["mode"] = key),
+                3, 9, activeMode ? Accent : Field, 12);
+            Grid.SetColumn(button, modes.ColumnDefinitions.Count);
+            modes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            modes.Children.Add(button);
+        }
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(modes, T("ThemeMode"));
+        box.Children.Add(modes);
+        box.Children.Add(Head(T("Theme")));
+        var themes = new Grid { ColumnSpacing = 5 };
+        foreach (var theme in ChatTheme.All)
+        {
+            var colors = theme.Colors(Dark);
+            bool chosen = theme == Palette.Theme;
+            var left = Box(new Grid { Width = 23, Height = 9 }, colors.Paper, 5);
+            var right = Box(new Grid { Width = 28, Height = 9 }, theme.Accent, 5);
+            left.HorizontalAlignment = HorizontalAlignment.Left;
+            right.HorizontalAlignment = HorizontalAlignment.Right;
+            var miniature = Box(Stack(6, left, right), colors.Wall, 12, 6, 10);
+            miniature.BorderThickness = new(2);
+            miniature.BorderBrush = Paint(chosen ? Accent : colors.Wall);
+            var label = Label(T(theme.LabelKey), 12, chosen ? Link : Soft, chosen);
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            var button = Tap(Stack(4, miniature, label), () => SaveAppearance(() =>
+            {
+                prefs["theme"] = theme.Id;
+                ClearOverrides();
+            }), 0, 1);
+            Grid.SetColumn(button, themes.ColumnDefinitions.Count);
+            themes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            themes.Children.Add(button);
+        }
+        box.Children.Add(themes);
+
+        void Swatches(string key, string selectedColor, string caption, Func<ChatTheme,string> get)
+        {
+            var row = Across(10);
+            row.HorizontalAlignment = HorizontalAlignment.Center;
+            foreach (var theme in ChatTheme.All)
+            {
+                string color = get(theme);
+                bool selectedColorIsThis = color == selectedColor;
+                var button = Icon(selectedColorIsThis ? "\uE73E" : "\uE790", caption + " · " + T(theme.LabelKey),
+                    () => SaveAppearance(() => prefs[key] = color), key == "wall" ? "303948" : "FFFFFF", color, 36);
+                row.Children.Add(button);
+            }
+            box.Children.Add(Head(caption));
+            box.Children.Add(row);
+        }
+        Swatches("accent", Accent, T("Accent"), t => t.Accent);
+        Swatches(Dark ? "nightWall" : "wall", Wall, T("ChatBackground"), t => t.Colors(Dark).Wall);
+        box.Children.Add(Option("\uE91B", prefs.Flag("plain") ? T("ShowPattern") : T("PlainBackground"),
+            () => SaveAppearance(() => prefs["plain"] = !prefs.Flag("plain"))));
+        box.Children.Add(Option("\uE72C", T("ResetAppearance"), () => SaveAppearance(() =>
+        {
+            ClearOverrides();
+            prefs.Remove("mode");
+            prefs.Remove("plain");
+            prefs.Remove("theme");
+        })));
+        return Task.CompletedTask;
+    }
+
+    private void ClearOverrides()
+    {
+        prefs.Remove("wall");
+        prefs.Remove("nightWall");
+        prefs.Remove("accent");
+    }
+}
