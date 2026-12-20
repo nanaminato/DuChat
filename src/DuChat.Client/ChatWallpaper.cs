@@ -30,13 +30,24 @@ public sealed partial class MainPage
         Wallpaper.Background = null;
         if (height <= 0 || width <= 0) return;
         Wallpaper.Clip = new RectangleGeometry { Rect = new Rect(0, 0, width, height) };
-        if (wallpaperPhoto != null && signedIn)
+        var custom = signedIn ? roomWalls[selected] : null;
+        var key = custom.Str("photo");
+        if (key != photoKey)
         {
-            Wallpaper.Background = new ImageBrush { ImageSource = wallpaperPhoto, Stretch = Stretch.UniformToFill };
+            photoKey = key;
+            roomPhoto = null;
+            if (key != "") _ = Run(() => ReadRoomPhoto(key, scope));
+        }
+        var color = custom.Str(Dark ? "dark" : "light");
+        Conversation.Background = Paint(color != "" ? color : Wall);
+        var background = custom == null ? wallpaperPhoto : roomPhoto;
+        if (background != null && signedIn)
+        {
+            Wallpaper.Background = new ImageBrush { ImageSource = background, Stretch = Stretch.UniformToFill };
             return;
         }
-        if (prefs.Flag("plain")) return;
-        var classic = !Dark && Palette.Theme.Id == "classic" && Wall == Palette.Colors.Wall;
+        if (custom == null ? prefs.Flag("plain") : custom.Flag("plain")) return;
+        var classic = custom == null && !Dark && Palette.Theme.Id == "classic" && Wall == Palette.Colors.Wall;
         if (classic)
         {
             Wallpaper.Background = Fade("8EC186", "65A78D", -.16, .95);

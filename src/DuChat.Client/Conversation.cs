@@ -59,6 +59,7 @@ public sealed partial class MainPage
         }
         ClearChat();
         selected = id;
+        DrawWallpaper();
         if (at == 0) returnSearch = null;
         jump = at;
         if (!latest && at == 0 && Room.Num("unread") > 0)
@@ -225,13 +226,16 @@ public sealed partial class MainPage
         if (Selecting) { SelectionBar(); return; }
         var back = Icon("\uE72B", T("Back"), () => { Back(); return Task.CompletedTask; });
         if (Wide && room.Str("type") != "saved" && thread == null && jump == 0) back.Visibility = Visibility.Collapsed;
-        var text = Stack(0, Label(Title(room), Wide ? 14 : 16, Ink, true), thread == null
-            ? ActivityLine(room, Kind(room), 13, Soft) : Label(CommentCount(thread.Num("count")), 13, Soft));
+        var name = Label(Title(room), Wide ? 14 : 16, Ink, true);
+        var text = Stack(0, room.Flag("muted") ? Row(0, name, Glyph("\uE7ED", Soft, 14)) : name, thread == null
+            ? ActivityLine(room, PeerStatus(room), 13, room.Flag("online") ? Link : Soft) : Label(CommentCount(thread.Num("count")), 13, Soft));
         var avatar = Avatar(room, 39);
         if (Wide) avatar.Visibility = Visibility.Collapsed;
         var title = Row(1, avatar, text);
         title.ColumnSpacing = Wide ? 0 : 10;
         var buttons = Across(0, Icon("\uE721", T("Search"), () => Search(selected)));
+        if (CanCall(room) && (Wide || UiWidth >= 365))
+            buttons.Children.Add(Icon("\uE717", T("Calls"), () => CallChoice(room)));
         if (Wide) buttons.Children.Add(Icon("\uE8A0", InfoTitle(room), () =>
         {
             if (Inspector.Visibility != Visibility.Visible) return room.Str("type") == "saved" && messageLibrary ? SavedSources(room) : Details(room);
@@ -297,6 +301,7 @@ public sealed partial class MainPage
         }
         else if (messageLibrary)
             panel.Children.Add(MenuItem("\uE8B7", T("ByChat"), () => SavedSources(room)));
+        HistoryOptions(panel, room);
         return Task.CompletedTask;
     }
 
@@ -306,6 +311,11 @@ public sealed partial class MainPage
                      ("pinned", "\uE718", "PinChat", "Unpin"), ("archived", "\uE7B8", "Archive", "Unarchive") })
         {
             var active = room.Flag(key);
+            if (key == "muted" && extended)
+            {
+                panel.Children.Add(MenuItem(icon, active ? MuteLabel(room) : T("Mute"), () => MuteOptions(room)));
+                continue;
+            }
             panel.Children.Add(MenuItem(icon, T(active ? off : on), async () =>
             {
                 await Change($"rooms/{room.Id()}/preference", Obj(("key", key), ("value", !active)));
@@ -350,7 +360,7 @@ public sealed partial class MainPage
             label.Margin = new(0, 4, 0, 6);
             timeline.Children.Add(label);
         }
-        if (messages.Count >= 50 && messages[0].Seq() > 1 && (thread == null || messages.Count < thread.Num("count")))
+        if (messages.Count >= 50 && messages[0].Seq() > room.Num("clearedTo") + 1 && (thread == null || messages.Count < thread.Num("count")))
             Center(Tap(Label(T("EarlierMessages"), 13, "FFFFFF"), () => Fetch(true), 4, 2));
         string date = "";
         Border? marker = null;
@@ -479,12 +489,18 @@ public sealed partial class MainPage
                 var picture = Box(new ProgressRing { Width = 24, Height = 24, IsActive = true }, Field, 10);
                 picture.Width = Math.Clamp(ChatWidth * (Wide ? .46 : .60), 116, 318);
                 picture.Height = picture.Width * .65;
+                if (file.Str("name").StartsWith("duchat-emoji-")) picture.Width = picture.Height = 58;
+                else if (file.Str("name").StartsWith("duchat-sticker-")) picture.Width = picture.Height = 136;
                 preview.Children.Add(picture);
+                if (file.Str("mime") == "image/gif") preview.Children.Add(Label(AnimateStickers ? "▶ GIF" : "GIF", 12, Link, true));
                 if (AutoPhoto(room)) picture.Loaded += (_, _) => _ = Picture(picture, MessagePath(msg) + "/attachment");
                 else picture.Child = Glyph("\uE896", Link, 28);
             }
+            else if (extended && file.Str("mime").StartsWith("video/"))
+                preview.Children.Add(Box(Stack(8, Glyph("\uE768", "FFFFFF", 32), Label(file.Str("name"), 13, "FFFFFF")), "384F68", 12, 18, 15));
             else preview.Children.Add(FileCard(file.Str("name"), file.Num("size")));
-            box.Children.Add(Tap(preview, () => IsPhoto(msg) ? ViewPhotos(messages, msg) : Download(msg), 0, 1));
+            box.Children.Add(Tap(preview, () => extended && (file.Str("mime").StartsWith("video/") ||
+                file.Str("mime") == "image/gif" && AnimateStickers) ? PlayMedia(msg) : IsPhoto(msg) ? ViewPhotos(messages, msg) : Download(msg), 0, 1));
         }
         TextBlock? body = null;
         if (msg["attachment"] == null && !msg.Flag("deleted") && !prefs.Flag("smallEmoji") &&
@@ -650,7 +666,7 @@ public sealed partial class MainPage
         if (channel ? Right(room, 2) : own)
             box.Children.Add(MenuItem("\uE70F", T("Edit"), () => Quote(msg, true)));
         if (channel ? Right(room, 4) : own || room.Flag("canModerate"))
-            box.Children.Add(MenuItem("\uE74D", T("Delete"), () => Ask(T("DeleteMessage"), () => Change(path + "/delete", Obj())), danger: true));
+            box.Children.Add(MenuItem("\uE74D", T("Delete"), () => Ask(T("DeleteMessage") + (room.Str("type") == "direct" ? "\n" + T("ForBoth") : ""), () => Change(path + "/delete", Obj())), danger: true));
         return Task.CompletedTask;
     }
     private Task ForwardTo(JsonObject msg) => ChooseDestination(id => Forward(msg, id), () => SaveMessage(msg));

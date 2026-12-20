@@ -1,5 +1,5 @@
 sealed record RoomInfo(long Media, long Files, long Voice, long Links, long Members,
-    string Bio, bool Blocked, List<string> CommonGroups);
+    string Bio, bool Blocked, List<string> CommonGroups, long Video);
 
 sealed partial class ChatStore
 {
@@ -52,17 +52,18 @@ sealed partial class ChatStore
         // Count in the database, including items beyond the first page of search results.
         await using var cmd = Command(db, null, """
             SELECT COUNT(CASE WHEN f.mime LIKE 'image/%' THEN 1 END),
-                   COUNT(CASE WHEN f.mime NOT LIKE 'image/%' AND f.mime<>'audio/wav' THEN 1 END),
+                   COUNT(CASE WHEN f.mime NOT LIKE 'image/%' AND f.mime NOT LIKE 'video/%' AND f.mime<>'audio/wav' THEN 1 END),
                    COUNT(CASE WHEN f.mime='audio/wav' THEN 1 END),
-                   COUNT(CASE WHEN INSTR(LOWER(msg.body),'http://')>0 OR INSTR(LOWER(msg.body),'https://')>0 THEN 1 END)
+                   COUNT(CASE WHEN INSTR(LOWER(msg.body),'http://')>0 OR INSTR(LOWER(msg.body),'https://')>0 THEN 1 END),
+                   COUNT(CASE WHEN f.mime LIKE 'video/%' THEN 1 END)
             FROM chat_messages msg JOIN chat_members m ON m.room_id=msg.room_id AND m.user_id=@user
             LEFT JOIN chat_attachments f ON f.id=msg.attachment_id
-            WHERE msg.room_id=@room AND NOT msg.deleted
+            WHERE msg.room_id=@room AND msg.seq>m.cleared_to AND NOT msg.deleted
             """, ("user", user), ("room", room));
         await using var counts = await cmd.ExecuteReaderAsync();
         await counts.ReadAsync();
         return new(counts.GetInt64(0), counts.GetInt64(1), counts.GetInt64(2), counts.GetInt64(3),
-            members, bio, blocked, groups);
+            members, bio, blocked, groups, counts.GetInt64(4));
     }
 
     public async Task<bool> RemoveContact(string user, string peer)

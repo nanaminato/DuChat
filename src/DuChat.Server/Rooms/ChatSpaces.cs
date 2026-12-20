@@ -67,15 +67,16 @@ sealed partial class ChatStore
         return (id, members);
     }
 
-    public async Task<ChannelSummary[]> Channels(string user)
+    public async Task<ChannelSummary[]> Channels(string user, string term, int offset, int limit, bool discover)
     {
         await using var db = await Open();
         await using var cmd = Command(db, null, """
             SELECT r.id,r.title,(m.user_id IS NOT NULL),(r.owner_id=@user),COALESCE(p.description,''),p.version
             FROM chat_rooms r LEFT JOIN chat_space_profiles p ON p.room_id=r.id
             LEFT JOIN chat_members m ON m.room_id=r.id AND m.user_id=@user
-            WHERE r.type='channel' ORDER BY r.title,r.id LIMIT 200
-            """, ("user", user));
+            WHERE r.type='channel' AND (NOT @discover OR m.user_id IS NULL) AND (@term='' OR INSTR(LOWER(r.title),LOWER(@term))>0)
+            ORDER BY r.title,r.id LIMIT @size OFFSET @offset
+            """, ("user", user), ("term", term), ("size", limit), ("offset", offset), ("discover", discover));
         await using var reader = await cmd.ExecuteReaderAsync();
         var channels = new List<ChannelSummary>();
         while (await reader.ReadAsync()) channels.Add(new(reader.GetString(0), reader.GetString(1), reader.GetBoolean(2), reader.GetBoolean(3),
@@ -119,7 +120,8 @@ static class ChatSpaceEndpoints
             response.Headers["X-Content-Type-Options"] = "nosniff";
             return Results.File(file.Content, file.Mime);
         });
-        api.MapGet("/channels", (ClaimsPrincipal user) => store.Channels(Id(user)));
+        api.MapGet("/channels", (ClaimsPrincipal user, string? q, int? offset, int? limit, bool? discover) =>
+            store.Channels(Id(user), (q ?? "").Trim(), Math.Max(0, offset ?? 0), Math.Clamp(limit ?? 200, 1, 200), discover == true));
         api.MapPost("/channels", (SpaceName body, ClaimsPrincipal user, IHubContext<ChatHub> hub) => Create(body, user, hub, null));
         api.MapPost("/rooms/{parent:guid}/topics", (Guid parent, SpaceName body, ClaimsPrincipal user, IHubContext<ChatHub> hub) =>
             Create(body, user, hub, parent.ToString()));

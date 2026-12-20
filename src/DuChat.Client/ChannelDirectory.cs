@@ -9,45 +9,59 @@ public sealed partial class MainPage
         var box = Show(T("BrowseChannels"), dense: true, searchField: query);
         box.MinHeight = 310;
         var page = sheetScroll;
-        var source = api;
-        var directory = await source.Call("channels");
-        if (source != api || page != sheetScroll) return;
-        void Render()
+        int generation = 0;
+        async Task Render()
         {
-            box.Children.Clear();
-            box.Children.Add(MenuItem("\uE710", T("NewChannel"), () => NewSpace("channel", back: Channels)));
-            DirectoryRows(box, directory, query.Text.Trim(), false);
+            int version = ++generation;
+            string term = query.Text.Trim();
+            await DirectoryPage(box, term, false, () => page == sheetScroll && version == generation);
         }
-        query.TextChanged += (_, _) => { if (page == sheetScroll) Render(); };
-        Render();
+        query.TextChanged += (_, _) => _ = Run(Render);
+        await Render();
     }
 
-    private async Task ChannelResults(StackPanel target, string term, int version)
+    private Task ChannelResults(StackPanel target, string term, int version) =>
+        DirectoryPage(target, term, true, () => globalSearch && version == searchRevision && category == "channel");
+
+    private async Task DirectoryPage(StackPanel target, string term, bool rail, Func<bool> current, int offset = 0)
     {
+        const int size = 40;
         var source = api;
-        bool Current() => source == api && signedIn && globalSearch && version == searchRevision && category == "channel";
-        if (term != "") await Task.Delay(270);
-        if (!Current()) return;
+        bool Active() => source == api && signedIn && current();
+        if (term != "" && offset == 0) await Task.Delay(270);
+        if (!Active()) return;
+        JsonNode directory;
+        bool offline = false;
         try
         {
-            var directory = await source.Call("channels");
-            if (Current()) DirectoryRows(target, directory, term, true);
+            var path = extended ? $"channels?q={Escape(term)}&offset={offset}&limit={size+1}&discover=true" : "channels";
+            directory = await source.Call(path);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            if (!Current()) return;
-            target.Children.Add(Head(T("SearchOffline")));
-            DirectoryRows(target, new JsonArray(), term, true);
+            offline = true;
+            directory = new JsonArray();
         }
+        if (!Active()) return;
+        target.Children.Clear();
+        if (!rail) target.Children.Add(MenuItem("\uE710", T("NewChannel"), () => NewSpace("channel", back: Channels)));
+        if (offline) target.Children.Add(Head(T("SearchOffline")));
+        Task Page(int next) => DirectoryPage(target, term, rail, current, next);
+        if (offset > 0) target.Children.Add(MenuItem("\uE70E", T("Previous"), () => Page(offset - size)));
+        DirectoryRows(target, directory.Rows().Take(extended ? size : 200), term, rail, offset == 0);
+        if (extended && directory.Rows().Count() > size)
+            target.Children.Add(MenuItem("\uE70D", T("NextPage"), () => Page(offset + size)));
+        if (!rail) sheetScroll?.ChangeView(null, 0, null, true);
+        else target.StartBringIntoView();
     }
 
-    private void DirectoryRows(StackPanel box, JsonNode directory, string term, bool rail)
+    private void DirectoryRows(StackPanel box, IEnumerable<JsonObject> directory, string term, bool rail, bool first)
     {
         bool MatchesTitle(JsonObject item) => Title(item).Contains(term, StringComparison.OrdinalIgnoreCase);
         var joined = Chats.Where(r => r.Str("type") == "channel").ToArray();
         var known = joined.Select(r => r.Id()).ToHashSet();
-        var other = directory.Rows().Where(c => !known.Contains(c.Id()) && MatchesTitle(c)).ToArray();
-        var joinedMatches = joined.Where(MatchesTitle).ToList();
+        var other = directory.Where(c => !known.Contains(c.Id()) && MatchesTitle(c)).ToArray();
+        var joinedMatches = joined.Where(c => first && MatchesTitle(c)).ToList();
         if (joinedMatches.Count > 0)
         {
             box.Children.Add(Head(T("JoinedChannels")));

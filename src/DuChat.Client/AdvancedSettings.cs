@@ -133,6 +133,12 @@ public sealed partial class MainPage
         ValueRow(box, T("MicInput"), T("SystemDevice"));
 #endif
         HelpText(box, T("VoiceHint"));
+        if (extended)
+        {
+            box.Children.Add(Divider(7));
+            box.Children.Add(MenuItem("\uE717", T("Calls"), Calls));
+            HelpText(box, T("CallHelp"));
+        }
         return Task.CompletedTask;
     }
 

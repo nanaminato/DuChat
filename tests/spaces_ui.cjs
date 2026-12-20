@@ -39,7 +39,7 @@ async function run(browser) {
     await click(679, 498);
     assert.deepEqual(writes, []);
     await click(103, 25);
-    const directory = response('/channels');
+    const directory = page.waitForResponse(r => r.url().includes('/channels?') && r.request().method() === 'GET');
     await click(73, 70);
     await directory;
     await wait(550);

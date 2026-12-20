@@ -54,7 +54,7 @@ async function run(browser) {
     await click(229, 26);
     await page.setViewportSize({width: 375, height: 760});
     await page.waitForTimeout(550);
-    await click(309, 28);
+    await click(270, 28);
     const scoped = wait(r => r.url().includes('room=' + room) && r.url().includes('kind=media'));
     await click(75, 71);
     assert.equal((await (await scoped).json()).length, 2);

@@ -57,7 +57,7 @@ async function run(browser) {
     await click(967, 456);
     assert.equal((await (await media).json()).length, 2);
     const links = page.waitForResponse(r => r.url().includes('kind=links'), { timeout: 9000 });
-    await click(1037, 75);
+    await click(998, 75);
     assert.equal((await (await links).json()).length, 1);
     const returned = response(room + '/info');
     await click(872, 27);

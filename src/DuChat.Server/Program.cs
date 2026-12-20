@@ -158,14 +158,14 @@ api.MapPost("/login", async (Login body, PasswordHasher<Account> hash, HttpConte
     return Results.Ok(new { account.Name });
 });
 var secured = api.MapGroup("").RequireAuthorization();
-secured.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { id = Id(user), name = user.Identity!.Name, messageLibrary = true, chatActions = true, dialogTools = true, peopleSearch = true, roomInfo = true, spaceProfiles = true }));
+secured.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { id = Id(user), name = user.Identity!.Name, messageLibrary = true, chatActions = true, dialogTools = true, peopleSearch = true, roomInfo = true, spaceProfiles = true, extendedChat = true }));
 secured.MapPost("/logout", async (HttpContext ctx, ChatConnections sockets) =>
 {
     sockets.Abort(await store.RevokeDevices(Id(ctx.User), ChatSettingsEndpoints.Device(ctx.User)));
     await ctx.SignOutAsync();
     return Results.NoContent();
 });
-secured.MapGet("/rooms", (ClaimsPrincipal user) => store.Rooms(Id(user)));
+secured.MapGet("/rooms", (ClaimsPrincipal user, ChatConnections peers) => store.Rooms(Id(user), peers));
 secured.MapGet("/rooms/{room:guid}/members", async (Guid room, ClaimsPrincipal user) =>
 {
     var members = await store.Members(room.ToString(), Id(user));
@@ -223,6 +223,9 @@ secured.MapPost("/rooms/{room:guid}/read", async (Guid room, ReadTo request, Cla
     await hub.Clients.Users(recipients).SendAsync("readChanged", room.ToString());
     return Results.NoContent();
 });
+AccountSwitch.Map(api, store);
+LiveEndpoints.Map(api, secured, store);
+StandardEndpoints.Map(secured, store);
 ChatFeatureEndpoints.Map(secured, store);
 ChatSpaceEndpoints.Map(secured, store);
 ChatChannelAdminEndpoints.Map(secured, store);

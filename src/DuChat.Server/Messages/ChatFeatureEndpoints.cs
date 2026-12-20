@@ -31,7 +31,7 @@ static class ChatFeatureEndpoints
             DateTimeOffset? start, DateTimeOffset? end, ClaimsPrincipal user) =>
         {
             string term = q.Trim();
-            if (kind is not (null or "media" or "links" or "files" or "voice" or "saved") ||
+            if (kind is not (null or "media" or "video" or "links" or "files" or "voice" or "saved") ||
                 (kind == "saved" && room == null) || (origin != null && kind != "saved")) return Results.BadRequest();
             if (start.HasValue != end.HasValue || start.HasValue &&
                 (room == null || start >= end || (end - start)?.TotalHours > 27 || start.Value.UtcDateTime.Year < 1000))
@@ -77,8 +77,8 @@ static class ChatFeatureEndpoints
                 // A client that already has a save picker consumes the bytes itself.
                 // Sending a second download instruction can hand the request to a download manager.
                 if (download == false) return Results.Bytes(file.Content, "application/octet-stream");
-                bool inline = file.Mime.StartsWith("image/") || file.Mime == "audio/wav";
-                return Results.File(file.Content, file.Mime, download == true || !inline ? file.Name : null);
+                bool inline = file.Mime.StartsWith("image/") || file.Mime == "audio/wav" || file.Mime.StartsWith("video/");
+                return Results.File(file.Content, file.Mime, download == true || !inline ? file.Name : null, enableRangeProcessing: file.Mime.StartsWith("video/"));
             });
 
         api.MapPost("/rooms/{room:guid}/messages/{seq:long}/edit",
@@ -160,6 +160,11 @@ static class ChatFeatureEndpoints
         if (data.StartsWith(new byte[] { 255, 216, 255 })) return "image/jpeg";
         if (data.StartsWith("GIF87a"u8) || data.StartsWith("GIF89a"u8)) return "image/gif";
         if (data.Length >= 12 && data.StartsWith("RIFF"u8) && data[8..12].SequenceEqual("WEBP"u8)) return "image/webp";
+        if (data.Length >= 16 && data[4..8].SequenceEqual("ftyp"u8) &&
+            System.Text.Encoding.ASCII.GetString(data[8..12]) is "isom" or "iso2" or "mp41" or "mp42" or "avc1" or "M4V ")
+            return "video/mp4";
+        if (data.Length >= 16 && data.StartsWith(new byte[] { 0x1A, 0x45, 0xDF, 0xA3 }) &&
+            data[..Math.Min(256, data.Length)].IndexOf("webm"u8) >= 0) return "video/webm";
         if (DuChat.VoiceClip.Valid(data)) return "audio/wav";
         return "application/octet-stream";
     }

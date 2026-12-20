@@ -4,7 +4,7 @@ using System.Text.Json;
 
 sealed record ForwardMessage(Guid RoomId, long Sequence, Guid ClientId);
 sealed record EditMessage(string Text);
-sealed record RoomPreference(string Key, bool Value);
+sealed record RoomPreference(string Key, bool Value, int? Minutes = null);
 sealed record MessagePin(bool Value);
 sealed record StoredFile(string Name, string Mime, byte[] Content);
 
@@ -41,6 +41,10 @@ sealed partial class ChatStore
             await AddColumn("chat_rooms", "revision", "BIGINT NOT NULL DEFAULT 0");
             await AddColumn("chat_rooms", "pinned_message", "BIGINT NULL");
             await AddColumn("chat_rooms", "last_activity", "DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)");
+            await AddColumn("chat_accounts", "last_seen", "DATETIME(6) NULL");
+            await AddColumn("chat_members", "mute_until", "DATETIME(6) NULL");
+            await AddColumn("chat_members", "cleared_to", "BIGINT NOT NULL DEFAULT 0");
+            await AddColumn("chat_members", "removed", "BOOLEAN NOT NULL DEFAULT FALSE");
             await AddColumn("chat_members", "pinned", "BOOLEAN NOT NULL DEFAULT FALSE");
             await AddColumn("chat_members", "archived", "BOOLEAN NOT NULL DEFAULT FALSE");
             await AddColumn("chat_members", "marked_unread", "BOOLEAN NOT NULL DEFAULT FALSE");
@@ -69,6 +73,7 @@ sealed partial class ChatStore
             await AddColumn("chat_rooms", "parent_id", "CHAR(36) NULL REFERENCES chat_rooms(id)");
             await AddColumn("chat_rooms", "owner_id", "CHAR(36) NULL REFERENCES chat_accounts(id)");
             await AddColumn("chat_messages", "sent_at", "DATETIME(6) NULL");
+            await UpgradeVideoTypes(db);
             await UpgradeSettings(db);
             await UpgradeIdentity(db);
             await UpgradeSocial(db);
@@ -129,12 +134,24 @@ sealed partial class ChatStore
         return matches ? result : null;
     }
 
+    public async Task<bool> CanPlay(string user, string room, long seq)
+    {
+        await using var db = await Open();
+        await using var cmd = Command(db, null, """
+            SELECT 1 FROM chat_messages msg JOIN chat_members m ON m.room_id=msg.room_id AND m.user_id=@user
+            JOIN chat_attachments f ON f.id=msg.attachment_id
+            WHERE msg.room_id=@room AND msg.seq=@seq AND msg.seq>m.cleared_to AND NOT msg.deleted
+              AND f.mime IN ('video/mp4','video/webm','image/gif')
+            """, ("user", user), ("room", room), ("seq", seq));
+        return await cmd.ExecuteScalarAsync() != null;
+    }
+
     public async Task<StoredFile?> Download(string user, string room, long seq)
     {
         await using var db = await Open();
         await using var cmd = Command(db, null, """
             SELECT f.name,f.mime,f.content FROM chat_messages msg
-            JOIN chat_members m ON m.room_id=msg.room_id AND m.user_id=@user
+            JOIN chat_members m ON m.room_id=msg.room_id AND m.user_id=@user AND msg.seq>m.cleared_to
             JOIN chat_attachments f ON f.id=msg.attachment_id
             WHERE msg.room_id=@room AND msg.seq=@seq AND NOT msg.deleted
             """, ("user", user), ("room", room), ("seq", seq));
@@ -154,7 +171,7 @@ sealed partial class ChatStore
     {
         string room = forward.RoomId.ToString();
         await using var cmd = Command(db, tx, MessageSelect + """
-             JOIN chat_members m ON m.room_id=msg.room_id AND m.user_id=@user
+             JOIN chat_members m ON m.room_id=msg.room_id AND m.user_id=@user AND msg.seq>m.cleared_to
              WHERE msg.room_id=@room AND msg.seq=@seq AND NOT msg.deleted FOR SHARE
             """, ("room", room), ("user", user), ("seq", forward.Sequence));
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -172,14 +189,15 @@ sealed partial class ChatStore
     {
         await using var db = await Open();
         await using var cmd = Command(db, null, MessageSelect + """
-             JOIN chat_members m ON m.room_id=msg.room_id AND m.user_id=@user
+             JOIN chat_members m ON m.room_id=msg.room_id AND m.user_id=@user AND msg.seq>m.cleared_to
              JOIN chat_rooms r ON r.id=msg.room_id
              WHERE NOT msg.deleted AND (@room IS NULL OR msg.room_id=@room)
                AND (@start IS NULL OR (msg.sent_at>=@start AND msg.sent_at<@end))
                AND (@text='' OR INSTR(LOWER(msg.body),LOWER(@text))>0 OR INSTR(LOWER(f.name),LOWER(@text))>0)
                AND (@kind IS NULL
                     OR (@kind='media' AND f.mime LIKE 'image/%')
-                    OR (@kind='files' AND f.mime NOT LIKE 'image/%' AND f.mime<>'audio/wav')
+                    OR (@kind='video' AND f.mime LIKE 'video/%')
+                    OR (@kind='files' AND f.mime NOT LIKE 'image/%' AND f.mime NOT LIKE 'video/%' AND f.mime<>'audio/wav')
                     OR (@kind='voice' AND f.mime='audio/wav')
                     OR (@kind='links' AND (INSTR(LOWER(msg.body),'http://')>0 OR INSTR(LOWER(msg.body),'https://')>0))
                     OR (@kind='saved' AND r.type='saved' AND COALESCE(msg.saved_from,'')=@origin))
@@ -203,6 +221,7 @@ sealed partial class ChatStore
             SELECT msg.body,msg.attachment_id,msg.deleted,msg.client_id,msg.reply_to,msg.request_key
             FROM chat_messages msg JOIN chat_rooms r ON r.id=msg.room_id
             WHERE msg.room_id=@room AND msg.seq=@seq
+            AND EXISTS (SELECT 1 FROM chat_members m WHERE m.room_id=@room AND m.user_id=@user AND m.cleared_to<@seq)
             AND NOT EXISTS (
                 SELECT 1 FROM chat_channel_threads t WHERE t.group_id=msg.room_id AND t.root_seq=msg.seq)
             AND (
@@ -272,8 +291,9 @@ sealed partial class ChatStore
         if (pinned)
         {
             await using var target = Command(db, tx, """
-                SELECT 1 FROM chat_messages WHERE room_id=@room AND seq=@seq AND NOT deleted FOR UPDATE
-                """, ("room", room), ("seq", seq));
+                SELECT 1 FROM chat_messages WHERE room_id=@room AND seq=@seq AND NOT deleted
+                  AND EXISTS (SELECT 1 FROM chat_members WHERE room_id=@room AND user_id=@user AND cleared_to<@seq) FOR UPDATE
+                """, ("room", room), ("seq", seq), ("user", user));
             if (await target.ExecuteScalarAsync() is null) return null;
             if (current == seq) return [];
         }
@@ -304,8 +324,12 @@ sealed partial class ChatStore
             _ => throw new ArgumentException("未知会话设置。"),
         };
         await using var db = await Open();
-        await using var cmd = Command(db, null, $"UPDATE chat_members SET {column}=@value WHERE room_id=@room AND user_id=@user",
-            ("room", room), ("user", user), ("value", input.Value));
+        if (input.Minutes.HasValue && (column != "muted" || !input.Value || input.Minutes is < 1 or > 525600))
+            throw new ArgumentException("Invalid mute interval.");
+        var until = input.Minutes is int minutes ? DateTime.UtcNow.AddMinutes(minutes) : (DateTime?)null;
+        string expiry = column == "muted" ? ",mute_until=@until" : "";
+        await using var cmd = Command(db, null, $"UPDATE chat_members SET {column}=@value{expiry} WHERE room_id=@room AND user_id=@user",
+            ("room", room), ("user", user), ("value", input.Value), ("until", until));
         return await cmd.ExecuteNonQueryAsync() != 0;
     }
 }

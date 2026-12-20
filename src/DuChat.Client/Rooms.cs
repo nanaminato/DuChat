@@ -7,7 +7,7 @@ public sealed partial class MainPage
     private TextBox search = null!;
     private bool archive;
     private Button? composeMessage;
-    private IEnumerable<JsonObject> Chats => rooms.Rows().Where(r => r.Str("type") != "saved" &&
+    private IEnumerable<JsonObject> Chats => rooms.Rows().Where(r => r.Str("type") != "saved" && !r.Flag("removed") &&
         (r.Str("type") != "direct" || r.Num("latest") > 0 || !string.IsNullOrWhiteSpace(drafts.GetValueOrDefault(r.Id()))));
     private JsonObject? SavedRoom => rooms.Rows().FirstOrDefault(r => r.Str("type") == "saved");
 
@@ -275,7 +275,8 @@ public sealed partial class MainPage
         avatar.HorizontalAlignment = HorizontalAlignment.Left;
         avatar.Margin = new(0, 0, 0, 11);
         var profile = Stack(1, avatar, Label(AccountName, 14, Ink, true), Label("@" + user, 13, Link));
-        var rows = Stack(0, Tap(profile, MyProfile, 23, 15, radius: 0), Divider(),
+        var account = Tap(profile, MyProfile, 23, 15, radius: 0);
+        var rows = Stack(0, extended ? Row(0, account, Icon("\uE70D", T("SwitchAccount"), AccountList)) : account, Divider(),
             MenuItem("\uE77B", T("MyProfile"), MyProfile), Divider(),
             MenuItem("\uE716", T("NewGroup"), () => NewSpace("group")),
             MenuItem("\uE789", T("NewChannel"), () => NewSpace("channel")),
@@ -297,6 +298,7 @@ public sealed partial class MainPage
         night.Margin = new(0, 0, 14, 0);
         rows.Children.Add(night);
         rows.Children.Add(Divider());
+        if (extended) rows.Children.Add(MenuItem("\uE717", T("Calls"), Calls));
         rows.Children.Add(MenuItem("\uE7B8", T("Archived"), () => FilterChats("", true)));
         rows.Children.Add(MenuItem("\uE8B7", T("Unread"), () => FilterChats("*", false)));
 #if !__WASM__

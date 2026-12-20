@@ -32,7 +32,28 @@ public sealed partial class MainPage
         caption.Margin = new(12, 6, 0, 2);
         var rows = Stack(0);
         var categories = new Grid();
-        var choices = Column(1, caption, Scroll(rows), new Grid { Height = 1, Background = Paint(Line) }, categories);
+        var top = Row(0, caption);
+        void ShowPack(bool gif)
+        {
+            caption.Text = gif ? "GIF" : T("MyStickers");
+            rows.Children.Clear();
+            FillStickerGrid(rows, false, gif);
+            rows.Children.Add(MenuItem("\uE710", T("ImportSticker"), () => ImportSticker(async () =>
+            {
+                await Close();
+                if (field == input) ShowPack(gif);
+            })));
+        }
+        if (editing == 0)
+        {
+            var packs = Across(1, Tap(Label(T("Stickers"), 13, Link, true), () => { ShowPack(false); return Task.CompletedTask; }, 8, 6),
+                Tap(Label("GIF", 13, Link, true), () => { ShowPack(true); return Task.CompletedTask; }, 8, 6),
+                Icon("\uE713", T("StickerSettings"), StickerSettings, size: 34));
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(packs, 1);
+            top.Children.Add(packs);
+        }
+        var choices = Column(1, top, Scroll(rows), new Grid { Height = 1, Background = Paint(Line) }, categories);
         choices.Height = Math.Clamp(UiHeight * .35, 145, 242);
         choices.MaxWidth = 342;
         choices.HorizontalAlignment = Wide ? HorizontalAlignment.Right : HorizontalAlignment.Center;
@@ -55,6 +76,17 @@ public sealed partial class MainPage
             ToolTipService.SetToolTip(tab, T(EmojiGroups[i].Label));
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tab, T(EmojiGroups[i].Label));
             Add(categories, tab);
+        }
+        if (group == 0 && !prefs.Flag("noSuggest") && editing == 0 && field.Text.Trim() is { Length: > 0 } emoji)
+        {
+            var suggestion = stickerSet.FirstOrDefault(s => s.Value.Str("trigger") == emoji).Value;
+            if (suggestion != null)
+                rows.Children.Add(MenuItem("\uE899", emoji + "  " + T("MyStickers"), () =>
+                {
+                    attachment = (suggestion.Str("name"), Convert.FromBase64String(suggestion.Str("data")));
+                    Composer();
+                    return Task.CompletedTask;
+                }));
         }
         var symbols = category.Items.Split(' ');
         if (group == 0) symbols = recentEmoji.Concat(symbols).Distinct().Take(24).ToArray();

@@ -171,10 +171,10 @@ public sealed partial class MainPage
             row.ColumnSpacing = 10;
             if (hit["attachment"] is JsonObject file)
             {
-                if (kind is "files" or "voice")
+                if (kind is "files" or "voice" or "video")
                 {
                     summary.Text = kind == "voice" ? T("VoiceNote") + "  " + Duration((file.Num("size") - VoiceClip.Header) / (VoiceClip.Rate * 2d)) : file.Str("name");
-                    var download = Icon("\uE896", T("Download"), () => Download(hit), Link);
+                    var download = kind == "video" ? Icon("\uE768", T("Video"), () => PlayMedia(hit), Link) : Icon("\uE896", T("Download"), () => Download(hit), Link);
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                     Grid.SetColumn(download, 2);
                     row.Children.Add(download);
@@ -189,7 +189,7 @@ public sealed partial class MainPage
     private static readonly (string Key, string Glyph, string Label)[] MediaKinds =
     [
         ("media", "\uE91B", "SharedPhotos"), ("files", "\uE8A5", "SharedFiles"),
-        ("links", "\uE71B", "SharedLinks"), ("voice", "\uE720", "VoiceNote")
+        ("links", "\uE71B", "SharedLinks"), ("voice", "\uE720", "VoiceNote"), ("video", "\uE714", "Video")
     ];
 
     private Task Library(JsonObject room, string kind, string title, string origin = "", int offset = 0)
@@ -200,7 +200,7 @@ public sealed partial class MainPage
             var strip = new Grid();
             foreach (var (key, symbol, label) in MediaKinds)
             {
-                if (key == "voice" && !dialogTools) continue;
+                if (key == "voice" && !dialogTools || key == "video" && !extended) continue;
                 var tab = Icon(symbol, T(label), () => Library(room, key, T(label)), kind == key ? Link : Soft, size: 44);
                 tab.HorizontalAlignment = HorizontalAlignment.Center;
                 var line = new Grid { Height = 3, Background = Paint(kind == key ? Accent : "00000000") };

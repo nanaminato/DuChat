@@ -183,6 +183,7 @@ public sealed partial class MainPage
         }
         Toggle("smallEmoji", "LargeEmoji", true);
         Toggle("showTabs", "ShowTabs");
+        box.Children.Add(MenuItem("\uE899", T("StickerSettings"), StickerSettings));
         if (!OperatingSystem.IsAndroid()) box.Children.Add(MenuItem("\uE765", T("Keyboard"), KeyboardHelp));
         box.Children.Add(Divider(7));
         box.Children.Add(MenuItem("\uE8B7", T("ChatFolders"), Folders));
@@ -298,7 +299,13 @@ public sealed partial class MainPage
     private async Task PickWallpaper()
     {
         if (await Pick() is not { } file) return;
-        using var encoded = SKData.CreateCopy(file.Data);
+        await SetPhoto(PrepareWall(file.Data));
+        await SaveAppearance(() => prefs.Remove("plain"));
+    }
+
+    private static byte[] PrepareWall(byte[] bytes)
+    {
+        using var encoded = SKData.CreateCopy(bytes);
         using var codec = SKCodec.Create(encoded);
         if (codec == null || (long)codec.Info.Width * codec.Info.Height > 32000000)
             throw new InvalidDataException(T("InvalidWallpaper"));
@@ -308,8 +315,7 @@ public sealed partial class MainPage
         if (photo == null) throw new InvalidDataException(T("InvalidWallpaper"));
         using var jpeg = photo.Encode(SKEncodedImageFormat.Jpeg, 85);
         if (jpeg == null) throw new InvalidDataException(T("InvalidWallpaper"));
-        await SetPhoto(jpeg.ToArray());
-        await SaveAppearance(() => prefs.Remove("plain"));
+        return jpeg.ToArray();
     }
 
     private async Task SetPhoto(byte[]? bytes)

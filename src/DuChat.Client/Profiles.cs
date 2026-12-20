@@ -95,6 +95,7 @@ public sealed partial class MainPage
         var type = room.Str("type");
         var caption = type switch
         {
+            "direct" when room.Flag("online") || room.Str("lastSeen") != "" => PeerStatus(room),
             "direct" => friends.Rows().Any(f => f.Str("username") == room.Str("avatarName") && f.Str("state") == "friend")
                 ? T("Contact") : T("DirectMessage"),
             "group" or "channel" when info != null => Kind(room) + " · " + info.Num("members") + " " + T("MemberCount"),
@@ -109,6 +110,8 @@ public sealed partial class MainPage
         hero.ColumnSpacing = 16;
         hero.Margin = new(20, 16, 16, 14);
         box.Children.Add(hero);
+        if (extended && (type == "group" && room.Flag("canManage") || type == "channel" && Right(room, 16)))
+            box.Children.Add(MenuItem("\uE722", T("UploadAvatar"), () => ManagePhoto(room)));
         box.Children.Add(Divider(7));
         if (type == "channel" && room.Str("description") is { Length: > 0 } about)
             box.Children.Add(CopyField("\uE946", T("Bio"), about));
@@ -136,7 +139,7 @@ public sealed partial class MainPage
             box.Children.Add(MenuItem("\uE734", T("SavedFromChat"), () => Library(saved, "saved", Title(room), room.Id())));
         foreach (var (key, icon, label) in MediaKinds)
         {
-            if (key == "voice" && !dialogTools) continue;
+            if (key == "voice" && !dialogTools || key == "video" && !extended) continue;
             if (info != null && info.Num(key) == 0) continue;
             box.Children.Add(MenuItem(icon, T(label), () => Library(room, key, T(label)), info?.Num(key).ToString()));
         }
@@ -201,7 +204,7 @@ public sealed partial class MainPage
         {
             var muted = room.Flag("muted");
             panel.Children.Add(MenuItem(muted ? "\uEA8F" : "\uE7ED", muted ? T("Unmute") : T("Mute"),
-                () => Change($"rooms/{room.Id()}/preference", Obj(("key", "muted"), ("value", !muted)))));
+                () => extended ? MuteOptions(room) : Change($"rooms/{room.Id()}/preference", Obj(("key", "muted"), ("value", !muted)))));
         }
         else if (messageLibrary) panel.Children.Add(MenuItem("\uE8B7", T("ByChat"), () => SavedSources(room)));
         if (messages.Any(m => !m.Flag("deleted")))
@@ -212,6 +215,9 @@ public sealed partial class MainPage
             panel.Children.Add(MenuItem("\uE718", T("PinnedMessage"), () => Open(room.Id(), pin)));
         if (room.Str("type") != "saved")
             panel.Children.Add(MenuItem("\uE8B7", T("ChangeFolder"), () => ChangeFolder(room)));
+        if (CanCall(room)) panel.Children.Add(MenuItem("\uE717", T("Calls"), () => CallChoice(room)));
+        panel.Children.Add(MenuItem("\uE91B", T("ChatBackground"), () => RoomWallpaper(room)));
+        HistoryOptions(panel, room);
         return Task.CompletedTask;
     }
 }

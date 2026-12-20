@@ -157,3 +157,18 @@ export async function voicePlay(data) {
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) { voiceCancel(); voiceStop(); }
 });
+export function openLive(path) {
+    const frame = document.createElement("iframe");
+    frame.src = path;
+    frame.allow = "microphone 'self'; camera 'self'; autoplay 'self'; fullscreen 'self'";
+    frame.title = "DuChat";
+    frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:none;z-index:2147483647;background:#14232e";
+    function close(event) {
+        if(event.origin !== location.origin || event.source !== frame.contentWindow || event.data !== "duchat-live-close")return;
+        frame.remove();
+        window.removeEventListener("message",close);
+    }
+    window.addEventListener("message",close);
+    document.body.append(frame);
+    frame.focus();
+}

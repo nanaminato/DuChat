@@ -47,7 +47,7 @@ public sealed partial class MainPage
                     }));
                 if (group != "" && rooms.Rows().Any(r => r.Id() == group))
                     box.Children.Add(Option("\uE716", T("DiscussionGroup"), () => Open(group)));
-                var owner = (await api.Call("channels")).Rows().Any(c => c.Id() == id && c.Flag("owner"));
+                var owner = extended ? room.Flag("channelOwner") : (await api.Call("channels")).Rows().Any(c => c.Id() == id && c.Flag("owner"));
                 if (room.Num("channelRights") > 0 || owner)
                     box.Children.Add(Option("\uE713", T("ChannelSettings"), () => ManageChannel(room, owner)));
                 if (!owner)

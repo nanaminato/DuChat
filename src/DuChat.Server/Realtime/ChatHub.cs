@@ -4,8 +4,9 @@ using Microsoft.AspNetCore.SignalR;
 
 sealed class ChatConnections
 {
-    private readonly ConcurrentDictionary<string, (string Device, Action Abort)> peers = new();
-    public void Add(HubCallerContext context, string device) => peers[context.ConnectionId] = (device, context.Abort);
+    private readonly ConcurrentDictionary<string, (string Device, string User, Action Abort)> peers = new();
+    public void Add(HubCallerContext context, string device) => peers[context.ConnectionId] = (device, context.UserIdentifier!, context.Abort);
+    public bool Online(string user) => peers.Values.Any(p => p.User == user);
     public void Remove(string connection) => peers.TryRemove(connection, out _);
     public void Abort(string[] devices)
     {
@@ -25,8 +26,8 @@ sealed class ChatHub(ChatStore store, ChatConnections connections) : Hub
         string? user = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
         string? device = Context.User?.FindFirstValue(ChatSettingsEndpoints.DeviceClaim);
         if (device is null) { Context.Abort(); return; }
+        if (user == null || !await store.ActiveDevice(user, device)) { Context.Abort(); return; }
         connections.Add(Context, device);
-        if (!await store.ActiveDevice(user, device)) { connections.Remove(Context.ConnectionId); Context.Abort(); return; }
         await base.OnConnectedAsync();
     }
 
@@ -43,9 +44,10 @@ sealed class ChatHub(ChatStore store, ChatConnections connections) : Hub
             await Clients.Users(recipients).SendAsync("typing", id.ToString(), name, state);
     }
 
-    public override Task OnDisconnectedAsync(Exception? exception)
+    public override async Task OnDisconnectedAsync(Exception? exception)
     {
         connections.Remove(Context.ConnectionId);
-        return base.OnDisconnectedAsync(exception);
+        if (Context.UserIdentifier is { } user && !connections.Online(user)) await store.Seen(user);
+        await base.OnDisconnectedAsync(exception);
     }
 }

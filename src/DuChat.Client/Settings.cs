@@ -263,6 +263,9 @@ public sealed partial class MainPage
         if (roomInfo)
         {
             GroupLabel(box, T("MyProfile"));
+            if (extended)
+                SwitchRow(box, T("SharePresence"), settings["privacy"].Flag("sharePresence"),
+                    value => SetAccountOption("privacy", "sharePresence", value));
             SwitchRow(box, T("ShareBio"), settings["privacy"].Flag("shareBio"),
                 value => SetAccountOption("privacy", "shareBio", value));
             box.Children.Add(Divider(7));
@@ -390,6 +393,12 @@ public sealed partial class MainPage
         AccountSwitch(0, "\uE77B");
         AccountSwitch(1, "\uE716");
         AccountSwitch(2, "\uE789");
+        if (extended)
+        {
+            SwitchRow(box, T("ReceiveCalls"), settings["privacy"]?["allowCalls"] == null || settings["privacy"].Flag("allowCalls"),
+                enabled => SetAccountOption("privacy", "allowCalls", enabled), "\uE717");
+            box.Children.Add(MenuItem("\uE7ED", T("MutedChats"), MutedChats));
+        }
         box.Children.Add(Divider(7));
         GroupLabel(box, T("BadgeCount"));
         LocalSwitch(box, "omitMuted", T("CountMuted"), true, UpdateUnreadCount);

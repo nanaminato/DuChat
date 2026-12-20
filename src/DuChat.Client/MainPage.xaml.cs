@@ -50,6 +50,8 @@ public sealed partial class MainPage : Page
             if (!signedIn) return;
             if (!api.Online) _ = Connect(api);
             if (!api.Online || DateTime.UtcNow - last > TimeSpan.FromMinutes(1)) Signal("resume");
+            else if (extended && (Room.Str("type") == "direct" || rooms.Rows().Any(r => r.Str("muteUntil") != "")))
+                Signal("readChanged");
             await Run(Drain);
         };
         Loaded += Boot;
@@ -67,6 +69,7 @@ public sealed partial class MainPage : Page
             BrowserFiles.Listen(ReceiveBrowserFile);
 #endif
             prefs = Parse(await Device.Read("preferences"));
+            accounts = Parse(await Device.Read("accounts"));
             ApplyTheme();
 #if !__WASM__
             if (await Device.Read("personal-mode") == "1")
@@ -108,8 +111,9 @@ public sealed partial class MainPage : Page
     }
     private void PurgeHistory()
     {
-        var allowed = rooms.Rows().Select(r => r.Id()).ToHashSet();
-        var stale = snapshots.Select(p => p.Key).Where(id => !allowed.Contains(id)).ToArray();
+        var allowed = rooms.Rows().ToDictionary(r => r.Id(), r => r.Num("clearedTo"));
+        var stale = snapshots.Select(p => p.Key).Where(id => !allowed.ContainsKey(id) ||
+            snapshots[id].Rows().Any(m => m.Seq() <= allowed[id])).ToArray();
         if (stale.Length == 0) return;
         foreach (var id in stale) snapshots.Remove(id);
         _ = Run(() => Device.Save("history" + scope, snapshots.ToJsonString()));
@@ -205,6 +209,7 @@ public sealed partial class MainPage : Page
 #if !__WASM__
         body.Children.Add(Option("\uE772", T("PersonalMode"), StartPersonal, T("NoServer")));
 #endif
+        if (accounts.Count > 0) body.Children.Add(Option("\uE77B", T("SwitchAccount"), AccountList));
         var card = Box(body, Paper, 26, 28, 32);
         card.MaxWidth = 396;
         card.Margin = new(14, 24, 14, 24);
@@ -222,6 +227,8 @@ public sealed partial class MainPage : Page
         peopleSearch = me.Flag("peopleSearch");
         roomInfo = me.Flag("roomInfo");
         spaceProfiles = me.Flag("spaceProfiles");
+        extended = me.Flag("extendedChat");
+        accountId = me.Id();
         user = me.Str("name");
         api.BindAccount(me.Id());
         scope = Device.Scope(api.Origin + "/" + (me.Id() == "" ? user : me.Id()));
@@ -236,6 +243,10 @@ public sealed partial class MainPage : Page
             .Where(id => Chats.Any(r => r.Id() == id)).Distinct().Take(12));
         friends = await api.Call("friends");
         PurgeHistory();
+        roomWalls = Parse(await Device.Read("roomWalls" + scope));
+        stickerSet = Parse(await Device.Read("stickers" + scope));
+        if (parkedDrafts.Remove(scope, out var restored))
+            foreach (var pair in restored) drafts[pair.Key] = pair.Value;
         signedIn = true;
         UpdateUnreadCount();
         await LoadWallpaper();
@@ -253,6 +264,10 @@ public sealed partial class MainPage : Page
         source.Typing += (room, name, state) => ui.TryEnqueue(() =>
         {
             if (api == source && signedIn) ReceiveTyping(room, name, state);
+        });
+        source.Ring += (id, room, media) => ui.TryEnqueue(() =>
+        {
+            if (api == source && signedIn) IncomingCall(id, room, media);
         });
         source.Changed += kind => ui.TryEnqueue(() => { if (api == source && signedIn) Signal(kind); });
         pulse.Start();
@@ -282,8 +297,16 @@ public sealed partial class MainPage : Page
         }
     }
 
-    private async Task Reset()
+    private async Task Reset(bool switching = false)
     {
+        callVersion++;
+        CallBanner.Children.Clear();
+        if (switching && scope != "") parkedDrafts[scope] = new(drafts);
+        if (!switching && accounts.Remove(scope)) await Device.Save("accounts", accounts.ToJsonString());
+        cacheVersion++;
+        extended = false;
+        accountId = "";
+        roomWalls = Obj(); stickerSet = Obj(); roomPhoto = null; photoKey = "";
         ResetNavigation();
         signedIn = false;
         pulse.Stop();
@@ -303,7 +326,7 @@ public sealed partial class MainPage : Page
         Chat.Children.Clear();
         Login();
         await Device.Save("session", "");
-        if (scope != "")
+        if (scope != "" && !switching)
         {
             await Device.Save(scope, "");
             await Device.Save("history" + scope, "");
@@ -359,6 +382,21 @@ public sealed partial class MainPage : Page
         Status();
         if (selected == "") return;
         if (Room == null) { await Open(""); return; }
+        if (Room.Num("clearedTo") > before.Num("clearedTo") || Room.Flag("removed") && !before.Flag("removed"))
+        {
+            pictures.Clear();
+            cacheVersion++;
+            if (Room.Flag("removed")) drafts.Remove(selected);
+            await Open(Room.Flag("removed") ? "" : selected);
+            return;
+        }
+        if (Room.Flag("online") != before.Flag("online") || Room.Str("lastSeen") != before.Str("lastSeen") ||
+            Room.Flag("muted") != before.Flag("muted"))
+        {
+            DrawHeader();
+            if (Overlay.Visibility != Visibility.Visible && Inspector.Visibility == Visibility.Visible && inspectorBack == null && Room is { } current)
+                _ = Run(() => Details(current));
+        }
         if (Room.Num("peerRead") != before.Num("peerRead")) DrawMessages();
         if (full || threadPath != "" || Room.Str("type") == "channel" || Room.Num("revision") != before.Num("revision") || Room.Num("latest") != before.Num("latest") ||
             Room.Num("pinnedMessage") != before.Num("pinnedMessage") || Room.Str("title") != before.Str("title"))

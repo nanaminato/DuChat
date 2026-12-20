@@ -98,7 +98,7 @@ sealed partial class ChatStore
             SELECT p.device_id,@room,@seq,UTC_TIMESTAMP(),UTC_TIMESTAMP()+INTERVAL 15 MINUTE
             FROM chat_members m JOIN chat_devices d ON d.user_id=m.user_id
             JOIN chat_push_devices p ON p.device_id=d.id
-            WHERE m.room_id=@room AND m.user_id<>@author AND NOT m.muted AND d.expires>UTC_TIMESTAMP()
+            WHERE m.room_id=@room AND m.user_id<>@author AND (NOT m.muted OR m.mute_until<=UTC_TIMESTAMP(6)) AND d.expires>UTC_TIMESTAMP()
             """, ("room", room), ("seq", seq), ("author", author));
         await cmd.ExecuteNonQueryAsync();
     }
@@ -132,7 +132,7 @@ sealed partial class ChatStore
             JOIN chat_devices d ON d.id=p.device_id
             JOIN chat_rooms r ON r.id=q.room_id
             JOIN chat_members m ON m.room_id=r.id AND m.user_id=d.user_id
-            JOIN chat_messages msg ON msg.room_id=r.id AND msg.seq=q.seq
+            JOIN chat_messages msg ON msg.room_id=r.id AND msg.seq=q.seq AND msg.seq>m.cleared_to
             JOIN chat_accounts a ON a.id=msg.sender_id
             LEFT JOIN chat_channel_comments cc ON cc.group_id=q.room_id AND cc.seq=q.seq
             LEFT JOIN chat_channel_threads thread ON thread.group_id=cc.group_id AND thread.root_seq=cc.root_seq
@@ -144,7 +144,7 @@ sealed partial class ChatStore
             LEFT JOIN chat_messages reply_target ON reply_target.room_id=q.room_id AND reply_target.seq=msg.reply_to
             LEFT JOIN chat_attachments f ON f.id=msg.attachment_id
             LEFT JOIN chat_user_settings s ON s.user_id=d.user_id AND s.section='notifications'
-            WHERE q.id=@id AND q.expires>UTC_TIMESTAMP() AND d.expires>UTC_TIMESTAMP() AND NOT m.muted
+            WHERE q.id=@id AND q.expires>UTC_TIMESTAMP() AND d.expires>UTC_TIMESTAMP() AND (NOT m.muted OR m.mute_until<=UTC_TIMESTAMP(6))
               AND m.read_to<q.seq AND NOT msg.deleted
               AND (cc.seq IS NULL OR COALESCE(comment_read.read_to,0)<q.seq)
               AND (COALESCE(JSON_UNQUOTE(JSON_EXTRACT(s.value,
@@ -153,7 +153,7 @@ sealed partial class ChatStore
                 OR (cc.seq IS NOT NULL AND (
                      reply_target.sender_id=d.user_id
                      OR REGEXP_LIKE(msg.body,CONCAT('(^|[^a-z0-9_@])@',receiver.name,'($|[^a-z0-9_])'),'i')
-                     OR (subscription.room_id IS NOT NULL AND NOT subscription.muted AND EXISTS (
+                     OR (subscription.room_id IS NOT NULL AND (NOT subscription.muted OR subscription.mute_until<=UTC_TIMESTAMP(6)) AND EXISTS (
                          SELECT 1 FROM chat_channel_comment_follows followed
                          WHERE followed.channel_id=thread.channel_id AND followed.post_seq=thread.post_seq
                            AND followed.user_id=d.user_id)))))

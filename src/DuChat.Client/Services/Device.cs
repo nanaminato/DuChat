@@ -40,6 +40,7 @@ internal static partial class Device
 #endif
     }
 #if __WASM__
+    [JSImport("openLive","duchat")] internal static partial void OpenLive(string path);
     [JSImport("language","duchat")] internal static partial string BrowserLanguage();
     [JSImport("address","duchat")] internal static partial string Address();
     [JSImport("query","duchat")] internal static partial string Query();

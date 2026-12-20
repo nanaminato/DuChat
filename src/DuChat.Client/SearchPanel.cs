@@ -12,7 +12,7 @@ public sealed partial class MainPage
     private readonly List<string> recents = [];
     private static readonly (string Id, string Label)[] SearchTabs =
     [
-        ("", "ChatTab"), ("channel", "Channels"), ("media", "Photos"), ("files", "File"),
+        ("", "ChatTab"), ("channel", "Channels"), ("media", "Photos"), ("video", "Video"), ("files", "File"),
         ("links", "Links"), ("voice", "VoiceNote"), ("group", "Group")
     ];
 
@@ -94,10 +94,10 @@ public sealed partial class MainPage
         var content = Show(T("Search"), dense: true);
         foreach (var (id, label) in SearchTabs)
         {
-            if (searchRoom != "" && id is "group" or "channel") continue;
+            if ((searchRoom != "" && id is "group" or "channel") || id == "video" && !extended) continue;
             string icon = id switch
             {
-                "media" => "\uE91B", "links" => "\uE71B", "voice" => "\uE720", "files" => "\uE8A5",
+                "media" => "\uE91B", "video" => "\uE714", "links" => "\uE71B", "voice" => "\uE720", "files" => "\uE8A5",
                 "channel" => "\uE789", "group" => "\uE716", _ => "\uE721"
             };
             content.Children.Add(MenuItem(icon, T(label), async () =>
@@ -129,7 +129,7 @@ public sealed partial class MainPage
         {
             foreach (var (key, label) in SearchTabs)
             {
-                if (searchRoom != "" && key is "group" or "channel") continue;
+                if (searchRoom != "" && key is "group" or "channel" || key == "video" && !extended) continue;
                 bool activeTab = key == category;
                 var text = Label(key == "" && searchRoom != "" ? T("AllChats") : T(label), 13, activeTab ? Link : Soft, activeTab);
                 var bar = Box(new Grid { Height = 3 }, activeTab ? Accent : "00000000", 2);

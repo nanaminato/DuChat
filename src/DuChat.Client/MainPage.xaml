@@ -26,6 +26,7 @@
      <Grid x:Name="Sheet" MaxWidth="440" HorizontalAlignment="Right"/>
    </Grid>
    <Grid x:Name="Viewer" Background="#F5111419" Visibility="Collapsed"/>
+   <Grid x:Name="CallBanner" MaxWidth="410" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="10,14,10,0"/>
    <Border x:Name="Banner" Visibility="Collapsed" IsHitTestVisible="False" HorizontalAlignment="Center"
            CornerRadius="18" VerticalAlignment="Bottom" Padding="18,10" Margin="12,12,12,74" Background="#E9243B50">
       <TextBlock x:Name="Notice" Foreground="White" TextWrapping="Wrap" MaxWidth="480"/>

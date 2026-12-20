@@ -13,7 +13,7 @@ sealed partial class ChatStore
             SELECT COALESCE(msg.saved_from,''),COUNT(*)
             FROM chat_members m JOIN chat_rooms r ON r.id=m.room_id
             JOIN chat_messages msg ON msg.room_id=r.id
-            WHERE m.user_id=@user AND r.type='saved' AND NOT msg.deleted
+            WHERE m.user_id=@user AND msg.seq>m.cleared_to AND r.type='saved' AND NOT msg.deleted
             GROUP BY msg.saved_from ORDER BY MAX(msg.seq) DESC
             """, ("user", user));
         await using var reader = await query.ExecuteReaderAsync();
@@ -62,6 +62,7 @@ sealed partial class ChatStore
             SELECT COALESCE(a.symbol,'') FROM chat_messages m LEFT JOIN chat_reactions a
               ON a.room_id=m.room_id AND a.seq=m.seq AND a.user_id=@user
             WHERE m.room_id=@room AND m.seq=@seq AND NOT m.deleted
+              AND EXISTS(SELECT 1 FROM chat_members WHERE room_id=@room AND user_id=@user AND cleared_to<@seq)
             """, ("room", room), ("seq", seq), ("user", user));
         if (await target.ExecuteScalarAsync() is not string previous) return null;
         if (previous == symbol) return [];
