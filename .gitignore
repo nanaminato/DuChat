@@ -1,0 +1,35 @@
+# .NET
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+__pycache__/
+
+# Local runtime data
+data/
+logs/
+*.db
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db
+
+# User configuration and signing material
+*.db-*
+*.sqlite*
+*.pfx
+*.jks
+*.keystore
+*.pem
+*.key
+appsettings.Local.json
+node_modules/
