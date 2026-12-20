@@ -38,7 +38,7 @@ def main():
         preview("/friends", dict(username="hana"))
         other("/friends/" + other("/friends")[0]["id"] + "/respond", dict(accepted=True))
         preview("/rooms", dict(type="group", title="Group", members=["hana"]))
-        preview("/channels", dict(title="News"))
+        preview("/channels", dict(title="News", description="Weekly news"))
         dest = preview("/saved", {})["id"]
         dialog = preview("/rooms", dict(type="direct", members=["hana"]))["id"]
         history = f"/rooms/{dialog}/messages"
@@ -85,6 +85,11 @@ def main():
                        env=dict(os.environ, TEST_URL=url, TEST_PASSWORD=password))
         direct = [r for r in visitor("/rooms") if r["type"] == "direct"]
         assert sorted((r["avatarName"], r["latest"]) for r in direct) == [("receiver", 1), ("sender", 0)]
+        subprocess.run(["node", str(ROOT / "tests/spaces_ui.cjs")], check=True, cwd=ROOT,
+                       env=dict(os.environ, TEST_URL=url, TEST_PASSWORD=password))
+        channels = {row["title"]: row for row in visitor("/channels")}
+        assert channels["News"]["subscribed"] and channels["新频道"]["description"] == "每周更新"
+        print("PASS channel preview, explicit subscription, cancellation and channel description")
         print("PASS global username lookup, first direct message, mobile contacts and group selection")
         print("PASS stable drawer and settings overlays, notifications, media preferences and narrow settings")
         print("PASS first unread page, global and mobile scoped media, photo navigation, file drop and explicit send")

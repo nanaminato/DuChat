@@ -429,5 +429,18 @@
   "RemoveContact": "連絡先を削除",
   "KeepHistory": "お互いの連絡先から削除されます。チャット履歴は残ります。",
   "PinnedMessage": "固定されたメッセージ",
-  "ViewAvatar": "プロフィール写真を見る"
+  "ViewAvatar": "プロフィール写真を見る",
+  "GroupName": "グループ名",
+  "ChannelName": "チャンネル名",
+  "ChannelDescription": "概要（任意）",
+  "ChatTab": "チャット",
+  "RecentHint": "最近の検索結果がここに表示されます。",
+  "JoinedChannels": "参加中のチャンネル",
+  "OpenChannel": "チャンネルを開く",
+  "NextStep": "次へ",
+  "AddMembers": "メンバーを追加",
+  "FindOrAdd": "連絡先または @ユーザー名",
+  "AddUsernames": "ユーザー名をカンマで区切って入力し、＋で追加します。",
+  "ConfirmMember": "連絡先を選択するか、＋で追加するか、検索をクリアしてください。",
+  "MemberLimit": "最大30人まで招待できます。"
 }

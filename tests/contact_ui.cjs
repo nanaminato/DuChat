@@ -66,11 +66,19 @@ async function run(browser) {
     await click(22, 27);
     await click(332, 695);
     await click(110, 135);
-    await click(70, 82);
+    await click(154, 109);
     await page.keyboard.insertText('郊游');
-    await click(24, 178);
+    await click(324, 703);
+    await click(74, 173); // select a contact
+    await click(25, 27);  // back to the name
+    await click(324, 703);
+    await click(65, 106); // remove the preserved chip
+    await click(85, 111);
+    await page.keyboard.insertText('@Sender, sender, @visitor');
+    await click(343, 111);
+    assert.equal(posts.length, 2, 'the wizard must not create a group early');
     const group = response('rooms', 'POST');
-    await click(150, 226);
+    await click(337, 706);
     assert.ok((await group).ok());
     assert.deepEqual(posts[2], { type: 'group', members: ['sender'], title: '郊游' });
     assert.deepEqual(errors, []);

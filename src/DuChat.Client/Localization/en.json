@@ -429,5 +429,18 @@
   "RemoveContact": "Delete contact",
   "KeepHistory": "You will be removed from each other's contacts. Chat history will be kept.",
   "PinnedMessage": "Pinned message",
-  "ViewAvatar": "View profile photo"
+  "ViewAvatar": "View profile photo",
+  "GroupName": "Group name",
+  "ChannelName": "Channel name",
+  "ChannelDescription": "Description (optional)",
+  "ChatTab": "Chats",
+  "RecentHint": "Recent searches will appear here.",
+  "JoinedChannels": "Your channels",
+  "OpenChannel": "Open channel",
+  "NextStep": "Next",
+  "AddMembers": "Add members",
+  "FindOrAdd": "Search contacts or enter @username",
+  "AddUsernames": "Enter full usernames separated by commas, then tap +.",
+  "ConfirmMember": "Select a contact, tap + to add the account, or clear the search.",
+  "MemberLimit": "You can invite up to 30 people."
 }

@@ -321,7 +321,7 @@ public sealed partial class MainPage
                 var version = cacheVersion;
                 byte[] data = await source.Bytes(path);
                 using var stream = new MemoryStream(data);
-                bitmap = new BitmapImage { DecodePixelWidth = path.StartsWith("avatars/") ? 128 : 500 };
+                bitmap = new BitmapImage { DecodePixelWidth = path.StartsWith("avatars/") || path.Contains("/avatar?v=") ? 128 : 500 };
                 await bitmap.SetSourceAsync(stream.AsRandomAccessStream());
                 if (source != api || cacheVersion != version) return;
                 if (pictures.Count > 48) pictures.Clear();

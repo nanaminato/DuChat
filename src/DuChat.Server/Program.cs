@@ -158,7 +158,7 @@ api.MapPost("/login", async (Login body, PasswordHasher<Account> hash, HttpConte
     return Results.Ok(new { account.Name });
 });
 var secured = api.MapGroup("").RequireAuthorization();
-secured.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { id = Id(user), name = user.Identity!.Name, messageLibrary = true, chatActions = true, dialogTools = true, peopleSearch = true, roomInfo = true }));
+secured.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { id = Id(user), name = user.Identity!.Name, messageLibrary = true, chatActions = true, dialogTools = true, peopleSearch = true, roomInfo = true, spaceProfiles = true }));
 secured.MapPost("/logout", async (HttpContext ctx, ChatConnections sockets) =>
 {
     sockets.Abort(await store.RevokeDevices(Id(ctx.User), ChatSettingsEndpoints.Device(ctx.User)));
@@ -174,7 +174,8 @@ secured.MapGet("/rooms/{room:guid}/members", async (Guid room, ClaimsPrincipal u
 secured.MapPost("/rooms", async (OpenRoom request, ClaimsPrincipal user, IHubContext<ChatHub> hub) =>
 {
     if (request.Type is not ("direct" or "group") || request.Members is not { Length: <= 30 }
-        || (request.Type == "direct" && request.Members.Length == 0)
+        || (request.Type == "direct" && (request.Members.Length == 0 || request.Picture != null))
+        || !ChatStore.ValidSpacePicture(request.Picture)
         || request.Members.Any(m => !ValidName(Normalize(m))) || request.Title?.Length > 100
         || (request.Type == "group" && string.IsNullOrWhiteSpace(request.Title))) return Results.BadRequest("请填写会话类型、名称和已注册成员。");
     try

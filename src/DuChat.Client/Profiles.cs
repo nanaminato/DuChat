@@ -13,10 +13,10 @@ public sealed partial class MainPage
         _ => T("Details")
     };
 
-    private FrameworkElement ProfilePhoto(Border image, string name, string version)
+    private FrameworkElement ProfilePhoto(Border image, string name, string version, string? roomId = null)
     {
         if (version == "" || name == "") return image;
-        var preview = Tap(image, () => PreviewAvatar(name), 0, 0, radius: image.Width / 2);
+        var preview = Tap(image, () => PreviewAvatar(name, roomId), 0, 0, radius: image.Width / 2);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(preview, T("ViewAvatar"));
         ToolTipService.SetToolTip(preview, T("ViewAvatar"));
         return preview;
@@ -102,11 +102,16 @@ public sealed partial class MainPage
         };
         var identity = Stack(4, Label(Title(room), 17, Ink, true, true), Label(caption, 13, Soft, wrap: true));
         identity.VerticalAlignment = VerticalAlignment.Center;
-        var hero = Row(1, ProfilePhoto(Avatar(room, 72), room.Str("avatarName"), room.Str("avatarVersion")), identity);
+        var photo = type is "group" or "channel"
+            ? ProfilePhoto(Avatar(room, 72), Title(room), room.Str("avatarVersion"), room.Id())
+            : ProfilePhoto(Avatar(room, 72), room.Str("avatarName"), room.Str("avatarVersion"));
+        var hero = Row(1, photo, identity);
         hero.ColumnSpacing = 16;
         hero.Margin = new(20, 16, 16, 14);
         box.Children.Add(hero);
         box.Children.Add(Divider(7));
+        if (type == "channel" && room.Str("description") is { Length: > 0 } about)
+            box.Children.Add(CopyField("\uE946", T("Bio"), about));
         if (type == "direct") ProfileFields(box, room.Str("avatarName"), info.Str("bio"), () => Details(room));
         if (type != "saved")
         {

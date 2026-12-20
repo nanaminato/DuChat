@@ -106,17 +106,17 @@ public sealed partial class MainPage
         e.Handled = true;
     }
 
-    private Task PreviewAvatar(string username)
+    private Task PreviewAvatar(string username, string? roomId = null)
     {
         StopAudio();
         photos.Clear();
         photoIndex = 0;
         Shell.IsHitTestVisible = Overlay.IsHitTestVisible = false;
         Viewer.Visibility = Visibility.Visible;
-        return LoadPhoto(username);
+        return LoadPhoto(username, roomId);
     }
 
-    private async Task LoadPhoto(string? avatar = null)
+    private async Task LoadPhoto(string? avatar = null, string? roomId = null)
     {
         var msg = avatar == null ? photos[photoIndex] : null;
         var source = api;
@@ -149,7 +149,7 @@ public sealed partial class MainPage
                 Icon("\uE8BD", T("GoMessage"), () => { HidePhotos(); return OpenResult(msg.Str("roomId"), msg.Seq()); }, "FFFFFF"),
                 Icon("\uE896", T("Download"), () => Download(msg), "FFFFFF"));
         }
-        else top = Row(1, close, Label("@" + avatar, 15, "FFFFFF", true));
+        else top = Row(1, close, Label(roomId == null ? "@" + avatar : avatar!, 15, "FFFFFF", true));
         top.Margin = new(5, 6, 8, 6);
         top.ColumnSpacing = 6;
         var controls = Across(10);
@@ -175,7 +175,9 @@ public sealed partial class MainPage
         close.Focus(FocusState.Programmatic);
         try
         {
-            var bytes = await source.Bytes(msg == null ? "avatars/" + Escape(avatar!) : MessagePath(msg) + "/attachment");
+            var path = msg != null ? MessagePath(msg) + "/attachment" :
+                roomId == null ? "avatars/" + Escape(avatar!) : $"rooms/{roomId}/avatar";
+            var bytes = await source.Bytes(path);
             if (source != api || photo != image) return;
             using var data = SkiaSharp.SKData.CreateCopy(bytes);
             using var decoder = SkiaSharp.SKCodec.Create(data);

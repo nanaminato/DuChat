@@ -10,7 +10,7 @@ public sealed partial class MainPage : Page
     private JsonNode rooms = new JsonArray(), settings = Obj(), friends = new JsonArray();
     private JsonObject prefs = Obj();
     private JsonObject? Room => rooms.Rows().FirstOrDefault(r => r.Id() == selected);
-    private bool messageLibrary, chatActions, dialogTools, peopleSearch, roomInfo;
+    private bool messageLibrary, chatActions, dialogTools, peopleSearch, roomInfo, spaceProfiles;
     private bool Wide => UiWidth >= 760;
     private readonly DispatcherTimer pulse = new() { Interval = TimeSpan.FromSeconds(12) };
     private DateTime last = DateTime.MinValue;
@@ -221,6 +221,7 @@ public sealed partial class MainPage : Page
         dialogTools = me.Flag("dialogTools");
         peopleSearch = me.Flag("peopleSearch");
         roomInfo = me.Flag("roomInfo");
+        spaceProfiles = me.Flag("spaceProfiles");
         user = me.Str("name");
         api.BindAccount(me.Id());
         scope = Device.Scope(api.Origin + "/" + (me.Id() == "" ? user : me.Id()));

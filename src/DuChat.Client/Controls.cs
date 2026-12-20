@@ -128,7 +128,7 @@ public sealed partial class MainPage
         Show(title, back: back, dense: true, settingsLayout: true, tools: tools);
 
     private StackPanel Show(string title, bool left = false, Func<Task>? back = null, bool dense = false,
-        bool settingsLayout = false, UIElement? searchField = null,
+        bool settingsLayout = false, UIElement? searchField = null, UIElement? footer = null,
         params Button[] tools)
     {
 #if !__WASM__
@@ -148,7 +148,7 @@ public sealed partial class MainPage
         var label = Label(title, signedIn ? 16 : 20, Ink, true);
         var actions = Across(0);
         foreach (var tool in tools) actions.Children.Add(tool);
-        actions.Children.Add(Icon("\uE711", T("Close"), Close));
+        if (footer == null) actions.Children.Add(Icon("\uE711", T("Close"), Close));
         var bar = back == null ? Row(0, label, actions) : Row(1, Icon("\uE72B", T("Back"), back), label, actions);
         bar.ColumnSpacing = 12;
         bar.Margin = new(back == null ? 22 : 8, 8, 8, 8);
@@ -158,7 +158,7 @@ public sealed partial class MainPage
         var header = Stack(0, bar);
         if (searchField != null) header.Children.Add(searchField);
         header.Children.Add(new Grid { Height = 1, Background = Paint(Line) });
-        var content = Column(1, header, sheetScroll);
+        var content = footer == null ? Column(1, header, sheetScroll) : Column(1, header, sheetScroll, footer);
         Sheet.Children.Add(content);
         Overlay.Visibility = Visibility.Visible;
         if (settingsSheet && !prefs.Flag("powerSave") && !prefs.Flag("reduceMotion"))

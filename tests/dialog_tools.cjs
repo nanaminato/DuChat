@@ -37,7 +37,7 @@ async function run(browser) {
     assert.deepEqual(reads, []);
     await click(127, 24);
     const photos = wait(r => r.url().startsWith(api + 'search?') && r.url().includes('kind=media'));
-    await click(75, 72);
+    await click(124, 72);
     const hits = await (await photos).json();
     assert.equal(hits.length, 2);
     await page.waitForTimeout(700);

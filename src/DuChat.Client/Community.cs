@@ -111,31 +111,25 @@ public sealed partial class MainPage
     }
 
     private Task Subscription(string id, bool join) => Change("channels/" + id + "/subscription", Obj(("subscribed", join)));
-    private async Task Channels()
-    {
-        var box = Show(T("Channels"));
-        foreach (var ch in (await api.Call("channels")).Rows())
-        {
-            var joined = ch.Flag("subscribed");
-            box.Children.Add(Option(joined ? "\uE789" : "\uE710", Title(ch), async () =>
-            {
-                if (!joined) await Subscription(ch.Id(), true);
-                await Open(ch.Id());
-            }, joined ? T("Subscribed") : T("Subscribe")));
-        }
-        box.Children.Add(Option("\uE710", T("NewChannel"), () => NewSpace("channel")));
-    }
     private Task ManageChannel(JsonObject room, bool owner)
     {
         string root = "channels/" + room.Id();
         var box = Show(T("ManageChannel"));
         if (Right(room, 16))
         {
-            var title = Input(T("Title"), Title(room));
+            var title = Input(T("ChannelName"), Title(room));
+            var about = ChannelDescription(room.Str("description"));
             var sign = Check(T("SignPosts"), room.Flag("signPosts"));
             box.Children.Add(title);
+            if (spaceProfiles) box.Children.Add(about);
             box.Children.Add(sign);
-            box.Children.Add(Primary(T("SaveProfile"), () => Change(root + "/profile", Obj(("title", title.Text), ("signPosts", sign.IsChecked == true)), "PUT")));
+            box.Children.Add(Primary(T("SaveProfile"), async () =>
+            {
+                var data = Obj(("title", title.Text.Trim()), ("signPosts", sign.IsChecked == true));
+                if (spaceProfiles) data["description"] = about.Text.Trim();
+                await Change(root + "/profile", data, "PUT");
+                if (Room is { } current && current.Id() == room.Id()) await Details(current);
+            }));
         }
         if (Right(room, 64)) box.Children.Add(Option("\uE716", T("LinkDiscussion"), async () =>
         {

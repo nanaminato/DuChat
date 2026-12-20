@@ -8,7 +8,7 @@ enum ChannelRights { Publish = 1, Edit = 2, Delete = 4, Pin = 8, Profile = 16, S
 
 sealed record ChannelAdmin(string Name, ChannelRights Rights);
 sealed record ChannelAuditEntry(long Id, string Actor, string Action, string Detail, DateTime? CreatedAt);
-sealed record ChannelProfile(string Title, bool SignPosts);
+sealed record ChannelProfile(string Title, bool SignPosts, string? Description = null);
 sealed record ChannelOwnership(string Username);
 sealed record SetChannelAdmin(ChannelRights Rights);
 
@@ -142,6 +142,7 @@ sealed partial class ChatStore
         await using var delete = Command(db, tx, """
             UPDATE chat_rooms SET type='deleted',owner_id=NULL,revision=revision+1 WHERE id=@room;
             DELETE FROM chat_channel_admins WHERE room_id=@room;
+            DELETE FROM chat_space_profiles WHERE room_id=@room;
             DELETE FROM chat_members WHERE room_id=@room;
             """, ("room", room));
         await delete.ExecuteNonQueryAsync();
@@ -153,7 +154,7 @@ sealed partial class ChatStore
     public async Task<(int Status, string[] Recipients)> UpdateChannelProfile(string room, string user, ChannelProfile input)
     {
         var title = input.Title?.Trim();
-        if (string.IsNullOrEmpty(title) || title.Length > 100) return (400, []);
+        if (string.IsNullOrEmpty(title) || title.Length > 100 || input.Description?.Length > 255) return (400, []);
         await using var db = await Open();
         await using var tx = await db.BeginTransactionAsync();
         await using var access = Command(db, tx, """
@@ -169,6 +170,15 @@ sealed partial class ChatStore
             ON DUPLICATE KEY UPDATE sign_posts=@signed;
             """, ("room", room), ("title", title), ("signed", input.SignPosts));
         await update.ExecuteNonQueryAsync();
+        // An older client may update the title without sending a description.
+        if (input.Description != null)
+        {
+            await using var about = Command(db, tx, """
+                INSERT INTO chat_space_profiles(room_id,description) VALUES(@room,@text)
+                ON DUPLICATE KEY UPDATE description=@text
+                """, ("room", room), ("text", input.Description.Trim()));
+            await about.ExecuteNonQueryAsync();
+        }
         await RecordChannelAction(db, tx, room, user, "profile_changed", title);
         var recipients = await MessageRecipients(db, tx, room);
         await tx.CommitAsync();

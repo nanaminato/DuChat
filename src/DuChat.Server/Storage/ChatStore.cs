@@ -7,13 +7,13 @@ sealed record Room(string Id, string Type, string Title, long Latest, long Read,
     bool Pinned, bool Archived, bool Muted, string? ParentId, bool CanPost, string Preview, DateTime? LastSent,
     string? AvatarName, string? AvatarVersion, bool PreviewDeleted, long? PinnedMessage, bool CanManage, int ChannelRights = 0, bool SignPosts = false, bool CanModerate = false,
     bool MarkedUnread = false, bool LastSilent = false, string? LastSender = null, long? PeerRead = null,
-    bool LastVoice = false, bool LastOutgoing = false);
+    bool LastVoice = false, bool LastOutgoing = false, string Description = "");
 sealed record Attachment(string Id, string Name, string Mime, long Size);
 sealed record ChatMessage(string RoomId, long Sequence, string ClientId, string Sender, string Text, long? ReplyTo,
     Attachment? Attachment, bool Edited, bool Deleted, string? ForwardedFrom, DateTime? SentAt, bool DiscussionRoot = false,
     string? SavedFrom = null, long? SavedSequence = null, ReactionCount[]? Reactions = null);
 sealed record Login(string Name, string Password, string? Invite);
-sealed record OpenRoom(string Type, string? Title, string[] Members);
+sealed record OpenRoom(string Type, string? Title, string[] Members, byte[]? Picture = null);
 sealed record PostMessage(string ClientId, string Text, long? ReplyTo, string? AttachmentId = null, bool Silent = false);
 sealed record ReadTo(long Sequence);
 sealed record MessageChange(string[] Recipients, DiscussionRoomChange? Discussion);
@@ -49,6 +49,11 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
             CREATE TABLE IF NOT EXISTS chat_rooms (
                 id CHAR(36) PRIMARY KEY, type VARCHAR(10) NOT NULL, title VARCHAR(100) NOT NULL,
                 direct_key VARCHAR(73) UNIQUE, latest BIGINT NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS chat_space_profiles (
+                room_id CHAR(36) PRIMARY KEY, description VARCHAR(255) NOT NULL DEFAULT '',
+                version CHAR(36), mime VARCHAR(32), picture MEDIUMBLOB,
+                FOREIGN KEY(room_id) REFERENCES chat_rooms(id) ON DELETE CASCADE
             );
             CREATE TABLE IF NOT EXISTS chat_members (
                 room_id CHAR(36) NOT NULL, user_id CHAR(36) NOT NULL, read_to BIGINT NOT NULL DEFAULT 0,
@@ -119,6 +124,8 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
         await using var tx = await db.BeginTransactionAsync();
         string id = await SaveRoom(db, tx, request.Type, request.Title ?? "", directKey,
             request.Type == "group" ? user.Id : null, members);
+        if (request.Type == "group" && request.Picture != null)
+            await SaveSpaceProfile(db, tx, id, "", request.Picture);
         await tx.CommitAsync();
         return (id, members);
     }
@@ -151,7 +158,7 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
               r.revision,m.pinned,m.archived,m.muted,r.parent_id,(COALESCE(gm.silenced,FALSE)=FALSE AND (r.type<>'channel' OR r.owner_id=@user OR EXISTS (
                 SELECT 1 FROM chat_channel_admins g WHERE g.room_id=r.id AND g.user_id=@user AND (g.rights & 1)=1))),
               CASE WHEN last.deleted THEN '消息已删除' ELSE COALESCE(NULLIF(LEFT(last.body,140),''),f.name,'') END,last.sent_at,
-              peer.name,picture.version,COALESCE(last.deleted,FALSE),r.pinned_message,
+              peer.name,COALESCE(picture.version,sp.version),COALESCE(last.deleted,FALSE),r.pinned_message,
               COALESCE(r.type='group' AND r.owner_id=@user,FALSE),
               CASE WHEN r.type<>'channel' THEN 0 WHEN r.owner_id=@user THEN 127
                    ELSE COALESCE((SELECT g.rights FROM chat_channel_admins g WHERE g.room_id=r.id AND g.user_id=@user),0) END, COALESCE(cp.sign_posts,FALSE),
@@ -161,8 +168,9 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
                 SELECT 1 FROM chat_blocks b WHERE (b.blocker_id=@user AND b.target_id=p.user_id)
                  OR (b.blocker_id=p.user_id AND b.target_id=@user)) THEN p.read_to END,
               COALESCE(NOT last.deleted AND last.body='' AND f.mime='audio/wav',FALSE),
-              COALESCE(r.type='direct' AND last.sender_id=@user,FALSE)
+              COALESCE(r.type='direct' AND last.sender_id=@user,FALSE),COALESCE(sp.description,'')
             FROM chat_members m JOIN chat_rooms r ON r.id=m.room_id
+            LEFT JOIN chat_space_profiles sp ON sp.room_id=r.id
             LEFT JOIN chat_rooms gr ON gr.type='group' AND gr.id=IF(r.type='topic',r.parent_id,r.id)
             LEFT JOIN chat_group_moderation gm ON gm.group_id=gr.id AND gm.user_id=@user
             LEFT JOIN chat_channel_profiles cp ON cp.room_id=r.id
@@ -184,7 +192,7 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
                 reader.IsDBNull(14) ? null : reader.GetString(14), reader.IsDBNull(15) ? null : reader.GetString(15), reader.GetBoolean(16),
                 reader.IsDBNull(17) ? null : reader.GetInt64(17), reader.GetBoolean(18), reader.GetInt32(19), reader.GetBoolean(20), reader.GetBoolean(21),
                 reader.GetBoolean(22), reader.GetBoolean(23), reader.IsDBNull(24) ? null : reader.GetString(24),
-                reader.IsDBNull(25) ? null : reader.GetInt64(25), reader.GetBoolean(26), reader.GetBoolean(27)));
+                reader.IsDBNull(25) ? null : reader.GetInt64(25), reader.GetBoolean(26), reader.GetBoolean(27), reader.GetString(28)));
         return rooms.ToArray();
     }
 

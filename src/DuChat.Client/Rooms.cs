@@ -34,8 +34,12 @@ public sealed partial class MainPage
             "topic" => "\uE8F2",
             _ => null
         });
-        if (room.Str("avatarVersion") != "" && room.Str("avatarName") != "")
-            _ = Picture(avatar, "avatars/" + Escape(room.Str("avatarName")) + "?v=" + Escape(room.Str("avatarVersion")));
+        if (room.Str("avatarVersion") is { Length: > 0 } version)
+        {
+            string path = room.Str("avatarName") is { Length: > 0 } name
+                ? "avatars/" + Escape(name) : $"rooms/{room.Id()}/avatar";
+            _ = Picture(avatar, path + "?v=" + Escape(version));
+        }
         return avatar;
     }
 
@@ -47,6 +51,9 @@ public sealed partial class MainPage
         search.Height = Wide ? 35 : 41;
         search.FontSize = Wide ? 13 : 15;
         search.Background = Paint("00000000");
+        foreach (var key in new[] { "TextControlBackgroundFocused", "TextControlBackgroundPointerOver",
+                     "TextControlBorderBrushFocused", "TextControlBorderBrushPointerOver" })
+            search.Resources[key] = Paint("00000000");
         search.Padding = new(14, 4, 3, 4);
         search.CornerRadius = new(21);
         bool scoped = searchRoom != "";
@@ -56,6 +63,10 @@ public sealed partial class MainPage
         cancel.Visibility = globalSearch ? Visibility.Visible : Visibility.Collapsed;
         var field = Box(Row(0, search, calendar, cancel), Field, 22);
         field.VerticalAlignment = VerticalAlignment.Center;
+        field.BorderThickness = new(1);
+        field.BorderBrush = Paint(globalSearch ? Line : Field);
+        search.GotFocus += (_, _) => { field.Background = Paint(Paper); field.BorderBrush = Paint(Line); };
+        search.LostFocus += (_, _) => { field.Background = Paint(Field); field.BorderBrush = Paint(Field); };
         var menu = scoped ? Icon("\uE72B", T("Back"), () => { EndSearch(); return Task.CompletedTask; })
             : Icon("\uE700", T("Menu"), Menu,
             friends.Rows().Any(f => f.Str("state") == "incoming") ? Link : Soft, size: Wide ? 40 : 44);
@@ -84,6 +95,8 @@ public sealed partial class MainPage
         list = Stack(0);
         var body = new Grid();
         body.Children.Add(Scroll(list));
+        emptySearch = new Grid { Visibility = Visibility.Collapsed };
+        body.Children.Add(emptySearch);
         composeMessage = null;
         if (!Wide)
         {
@@ -107,6 +120,8 @@ public sealed partial class MainPage
             composeMessage.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             list.Margin = new(0, 0, 0, show ? 84 : 0);
         }
+        emptySearch.Visibility = Visibility.Collapsed;
+        emptySearch.Children.Clear();
         railActivity.Clear();
         tabs.Children.Clear();
         list.Children.Clear();
@@ -327,42 +342,5 @@ public sealed partial class MainPage
         if (source != api || !signedIn) return;
         BuildRail();
         await Open(result.Id());
-    }
-    private Task NewSpace(string type, string parent = "", Func<Task>? back = null)
-    {
-        var box = Show(type switch { "channel" => T("CreateChannel"), "group" => T("CreateGroup"), _ => T("NewTopic") }, back: back);
-        var title = Input(T("Title"));
-        var members = Input(T("UsernamesSeparatedByCommas"), "", 2400);
-        box.Children.Add(title);
-        string[] Members() => members.Text.Split([',', '，', ' ', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Select(name => name.TrimStart('@').ToLowerInvariant()).Distinct().ToArray();
-        if (type == "group") box.Children.Add(members);
-        var create = Primary(T("Create"), () =>
-        {
-            var body = Obj(("title", title.Text.Trim()));
-            if (type == "group")
-            {
-                body["type"] = type;
-                body["members"] = Strings(Members());
-            }
-            return Create(type switch { "channel" => "channels", "group" => "rooms", _ => "rooms/" + parent + "/topics" }, body);
-        });
-        if (type == "group")
-        {
-            foreach (var person in MatchingContacts("").Where(p => p.Str("state") == "friend"))
-            {
-                var name = person.Str("username");
-                var check = Check(Display(person), false);
-                check.Click += (_, _) =>
-                {
-                    var selectedNames = Members().Where(n => n != name);
-                    members.Text = string.Join(", ", check.IsChecked == true ? selectedNames.Append(name) : selectedNames);
-                };
-                members.TextChanged += (_, _) => check.IsChecked = Members().Contains(name);
-                box.Children.Add(check);
-            }
-        }
-        box.Children.Add(create);
-        return Task.CompletedTask;
     }
 }

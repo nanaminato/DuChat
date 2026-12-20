@@ -1,4 +1,5 @@
 """End-to-end test against a fresh local SQLite database. Build Web and Server first."""
+import base64
 import contextlib
 import http.cookiejar
 import json
@@ -225,7 +226,14 @@ def run(directory):
         extra = next(d for d in alice("/settings/devices") if not d["current"])
         alice("/settings/devices/revoke", dict(id=extra["id"]))
         device("/me", status=401)
-        group = alice("/rooms", dict(type="group", title="Group", members=["bob"]))["id"]
+        assert alice("/me")["spaceProfiles"]
+        icon = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        alice("/rooms", dict(type="group", title="Invalid", members=[], picture="YWJj"), 400)
+        alice("/rooms", dict(type="direct", members=["bob"], picture=icon), 400)
+        group = alice("/rooms", dict(type="group", title="Group", members=["bob"], picture=icon))["id"]
+        assert bob(f"/rooms/{group}/avatar") == base64.b64decode(icon)
+        carol(f"/rooms/{group}/avatar", status=404)
+        assert next(r for r in bob("/rooms") if r["id"] == group)["avatarVersion"]
         assert bob(info)["commonGroups"] == [group] and not bob(info)["bio"]
         assert alice(f"/rooms/{group}/info")["members"] == 2
         alice("/settings/privacy", dict(groupInvites=False, shareBio=True))
@@ -248,7 +256,12 @@ def run(directory):
         alice(members_path, dict(username="bob", operation="promote"))
         assert next(m for m in alice(members_path) if m["name"] == "bob")["administrator"]
         alice(members_path, dict(username="bob", operation="demote"))
-        channel = alice("/channels", dict(title="News"))["id"]
+        alice("/channels", dict(title="Invalid", description="a" * 256), 400)
+        channel = alice("/channels", dict(title="News", description="  Daily updates  ", picture=icon))["id"]
+        listed = next(c for c in carol("/channels") if c["id"] == channel)
+        assert not listed["subscribed"] and listed["description"] == "Daily updates"
+        assert carol(f"/rooms/{channel}/avatar") == base64.b64decode(icon)
+        carol(f"/rooms/{channel}/messages", status=404)
         bob(f"/channels/{channel}/subscription", dict(subscribed=True))
         news = f"/rooms/{channel}/messages"
         bob(news, message("denied"), 403)
@@ -272,6 +285,10 @@ def run(directory):
         bob(profile, update, method="PUT")
         assert next(r for r in bob("/rooms") if r["id"] == channel)["title"] == "Weekly news"
         bob(news, message("still denied"), 403)
+        assert next(c for c in bob("/channels") if c["id"] == channel)["description"] == "Daily updates"
+        bob(profile, dict(update, description="Weekly bulletin"), method="PUT")
+        assert next(r for r in alice("/rooms") if r["id"] == channel)["description"] == "Weekly bulletin"
+        bob(profile, dict(update, description="x" * 256), 400, method="PUT")
         alice(admin, dict(rights=0), method="PUT")
         bob(profile, update, 403, method="PUT")
         link = alice(path, message("https://example.org/read"))

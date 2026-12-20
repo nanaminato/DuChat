@@ -429,5 +429,18 @@
   "RemoveContact": "Eliminar contacto",
   "KeepHistory": "Se eliminará el contacto para ambas partes. Se conservará el historial del chat.",
   "PinnedMessage": "Mensaje fijado",
-  "ViewAvatar": "Ver foto de perfil"
+  "ViewAvatar": "Ver foto de perfil",
+  "GroupName": "Nombre del grupo",
+  "ChannelName": "Nombre del canal",
+  "ChannelDescription": "Descripción (opcional)",
+  "ChatTab": "Chats",
+  "RecentHint": "Las búsquedas recientes aparecerán aquí.",
+  "JoinedChannels": "Tus canales",
+  "OpenChannel": "Abrir canal",
+  "NextStep": "Siguiente",
+  "AddMembers": "Añadir miembros",
+  "FindOrAdd": "Buscar o escribir @usuario",
+  "AddUsernames": "Escribe los usuarios separados por comas y pulsa +.",
+  "ConfirmMember": "Elige un contacto, pulsa + o borra la búsqueda.",
+  "MemberLimit": "Puedes invitar hasta 30 personas."
 }
