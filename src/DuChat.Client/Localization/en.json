@@ -497,5 +497,18 @@
   "ChangeServer": "Change server address",
   "ChangeServerHint": "Return to sign-in to enter the new address and sign in again?",
   "ForgetCertificate": "Remove trust",
-  "ForgetCertificateHint": "Remove trust for this address and return to sign-in?"
+  "ForgetCertificateHint": "Remove trust for this address and return to sign-in?",
+  "MediaViewer": "Media viewer",
+  "MediaPrevious": "Previous item",
+  "MediaNext": "Next item",
+  "MediaFull": "Full screen",
+  "MediaRestore": "Exit full screen",
+  "MediaPlay": "Play",
+  "MediaPause": "Pause",
+  "MediaMute": "Mute",
+  "MediaVolume": "Volume",
+  "MediaSpeed": "Playback speed",
+  "MediaPosition": "Playback position",
+  "MediaOpenError": "Could not open this media. Retry or download the original file.",
+  "MediaRotate": "Rotate clockwise"
 }

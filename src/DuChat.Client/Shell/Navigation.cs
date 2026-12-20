@@ -41,7 +41,7 @@ public sealed partial class MainPage
 
     private void ResetNavigation()
     {
-        HidePhotos();
+        CloseViewer();
         App.Host.Title = "DuChat";
         RailGrip.Visibility = Visibility.Collapsed;
         StopTyping();
@@ -149,9 +149,9 @@ public sealed partial class MainPage
 
     private void NavigationKey(object sender, KeyRoutedEventArgs e)
     {
-        if (Viewer.Visibility == Visibility.Visible)
+        if (ViewingMedia)
         {
-            PhotoKey(e);
+            ViewerKey(e);
             return;
         }
         if (!signedIn || Overlay.Visibility == Visibility.Visible || OperatingSystem.IsAndroid()) return;
@@ -236,7 +236,7 @@ public sealed partial class MainPage
 
     internal bool Back()
     {
-        if (Viewer.Visibility == Visibility.Visible) { HidePhotos(); return true; }
+        if (ViewingMedia) { CloseViewer(); return true; }
         if (Overlay.Visibility == Visibility.Visible) { _ = Run(sheetBack ?? Close); return true; }
 #if !__WASM__
         if (personal != null)

@@ -497,5 +497,18 @@
   "ChangeServer": "サーバーアドレスを変更",
   "ChangeServerHint": "ログイン画面に戻り、新しいアドレスでログインしますか？",
   "ForgetCertificate": "信頼を取り消す",
-  "ForgetCertificateHint": "このアドレスの信頼を取り消し、ログイン画面に戻りますか？"
+  "ForgetCertificateHint": "このアドレスの信頼を取り消し、ログイン画面に戻りますか？",
+  "MediaViewer": "メディアビューア",
+  "MediaPrevious": "前へ",
+  "MediaNext": "次へ",
+  "MediaFull": "全画面表示",
+  "MediaRestore": "全画面表示を終了",
+  "MediaPlay": "再生",
+  "MediaPause": "一時停止",
+  "MediaMute": "ミュート",
+  "MediaVolume": "音量",
+  "MediaSpeed": "再生速度",
+  "MediaPosition": "再生位置",
+  "MediaOpenError": "開けませんでした。再試行するか、元のファイルをダウンロードしてください。",
+  "MediaRotate": "右に回転"
 }

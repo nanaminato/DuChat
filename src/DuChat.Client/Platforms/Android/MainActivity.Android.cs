@@ -67,6 +67,7 @@ public partial class MainActivity : Uno.UI.Runtime.Android.ApplicationActivity
 
     protected override void OnStop()
     {
+        DuChat.Client.App.Page?.PauseMedia();
         DuChat.Client.App.Page?.SuspendAudio();
         base.OnStop();
     }

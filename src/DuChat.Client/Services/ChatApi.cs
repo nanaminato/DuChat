@@ -159,11 +159,11 @@ internal sealed class ChatApi : IAsyncDisposable
         return string.IsNullOrWhiteSpace(json) ? new JsonObject() : JsonNode.Parse(json) ?? new JsonObject();
     }
 
-    public async Task<byte[]> Bytes(string path)
+    public async Task<byte[]> Bytes(string path, CancellationToken cancellation = default)
     {
-        using var r = await http.GetAsync(path);
+        using var r = await http.GetAsync(path, cancellation);
         await Check(r);
-        return await r.Content.ReadAsByteArrayAsync();
+        return await r.Content.ReadAsByteArrayAsync(cancellation);
     }
 
     public async Task<JsonNode> Upload(string name, byte[] content, string? uploadId = null)

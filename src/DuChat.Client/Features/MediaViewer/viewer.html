@@ -1,0 +1,31 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob:; media-src blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<style>/*STYLE*/</style></head><body>
+<main id="stage"><div id="content"></div></main>
+<button id="startVideo" hidden></button>
+<div id="busy" role="status"></div>
+<div id="error" hidden><span></span><button id="retry"></button></div>
+<header class="chrome">
+ <button id="back"></button>
+ <div id="heading"><strong id="title"></strong><span id="count"></span></div>
+ <button id="locate"></button><button id="forward"></button><button id="save"></button>
+ <button id="fullscreen"></button><button id="close"></button>
+</header>
+<button class="chrome nav" id="prev"></button><button class="chrome nav" id="next"></button>
+<footer class="chrome">
+ <div id="caption"></div>
+ <div id="transport" hidden>
+  <button id="play"></button><span id="clock"></span>
+  <input type="range" id="seek" min="0" max="1" step="0.01" value="0">
+  <span id="duration"></span><button id="sound"></button><input type="range" id="volume" min="0" max="1" step=".01" value="1">
+  <button id="speed">1×</button>
+ </div>
+ <div id="bottom">
+  <button id="byline"><strong id="author"></strong><span id="date"></span></button>
+  <div id="tools"><button id="motion" hidden></button><button id="rotate"></button><button id="out"></button><button id="reset">100%</button><button id="in"></button></div>
+ </div>
+</footer>
+<script>const config = /*CONFIG*/;
+/*SCRIPT*/</script></body></html>

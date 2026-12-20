@@ -497,5 +497,18 @@
   "ChangeServer": "修改服务器地址",
   "ChangeServerHint": "将返回登录页，请填写新地址并重新登录。",
   "ForgetCertificate": "撤销信任",
-  "ForgetCertificateHint": "移除此地址的证书信任并返回登录页？"
+  "ForgetCertificateHint": "移除此地址的证书信任并返回登录页？",
+  "MediaViewer": "媒体查看器",
+  "MediaPrevious": "上一项",
+  "MediaNext": "下一项",
+  "MediaFull": "全屏",
+  "MediaRestore": "退出全屏",
+  "MediaPlay": "播放",
+  "MediaPause": "暂停",
+  "MediaMute": "静音",
+  "MediaVolume": "音量",
+  "MediaSpeed": "播放速度",
+  "MediaPosition": "播放进度",
+  "MediaOpenError": "无法打开此媒体，请重试或下载原文件。",
+  "MediaRotate": "顺时针旋转"
 }

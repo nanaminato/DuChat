@@ -38,7 +38,7 @@ public sealed partial class MainPage
     private async Task Open(string id, long at = 0, bool latest = false)
     {
         await Close();
-        HidePhotos();
+        CloseViewer();
         if (globalSearch && at == 0 || searchRoom != "" && (!Wide || id != searchRoom || at == 0)) EndSearch();
         bool followInfo = selected != id && Inspector.Visibility == Visibility.Visible && UiWidth >= 1020;
         if (selected != id)

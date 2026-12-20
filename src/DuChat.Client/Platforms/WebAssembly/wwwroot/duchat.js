@@ -172,3 +172,34 @@ export function openLive(path) {
     document.body.append(frame);
     frame.focus();
 }
+
+let viewer;
+export function showViewer(html, receive) {
+    hideViewer();
+    const frame = document.createElement("iframe");
+    const previous = document.activeElement;
+    frame.setAttribute("sandbox", "allow-scripts allow-downloads");
+    frame.allow = "autoplay; fullscreen";
+    frame.title = "DuChat";
+    frame.dataset.duchatViewer = "";
+    frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#07090d;z-index:2147483646";
+    const listen = e => {
+        if (e.source === frame.contentWindow && e.origin === "null" && typeof e.data === "string") receive(e.data);
+    };
+    viewer = {frame, listen, previous};
+    window.addEventListener("message", listen);
+    frame.srcdoc = html;
+    document.body.append(frame);
+    frame.focus();
+}
+export function postViewer(json) {
+    viewer?.frame.contentWindow.postMessage(JSON.parse(json), "*");
+}
+export function hideViewer() {
+    if (!viewer) return;
+    const {frame, listen, previous} = viewer;
+    viewer = null;
+    window.removeEventListener("message", listen);
+    frame.remove();
+    if (previous?.isConnected) previous.focus({preventScroll:true});
+}

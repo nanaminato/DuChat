@@ -32,6 +32,7 @@ public partial class App : Application
 #if !__WASM__ && !__ANDROID__
         Host.Closed += async (_, _) =>
         {
+            Page.CloseMediaOnExit();
             Page.SuspendAudio();
             try { await Page.StopPersonal(); }
             catch (Exception error) { System.Diagnostics.Debug.WriteLine(error); }

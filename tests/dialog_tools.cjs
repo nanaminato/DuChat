@@ -8,7 +8,7 @@ const path = api + 'rooms/' + room + '/messages';
 async function run(browser) {
   assert.equal(new URL(url).hostname, '127.0.0.1');
   const page = await browser.newPage({
-    viewport: { width: 1152, height: 794 }, locale: 'zh-CN', serviceWorkers: 'block'
+    viewport: { width: 1152, height: 794 }, locale: 'zh-CN' // Playwright's SW blocker reads navigator.serviceWorker in sandboxed srcdoc frames.
   });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

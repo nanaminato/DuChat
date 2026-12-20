@@ -8,6 +8,7 @@ public sealed partial class MainPage
     private FrameworkElement Bubble(JsonObject room, JsonObject msg, bool joined, bool more)
     {
         bool own = msg.Str("sender") == user;
+        bool visual = IsVisual(msg);
         var box = Stack(3);
         if (!joined && !own && room.Str("type") != "direct") box.Children.Add(Label(msg.Str("sender"), 13, SenderColor(msg.Str("sender")), true));
         if (msg.Str("forwardedFrom") != "")
@@ -47,8 +48,8 @@ public sealed partial class MainPage
             else if (extended && file.Str("mime").StartsWith("video/"))
                 preview.Children.Add(Box(Stack(8, Glyph("\uE768", "FFFFFF", 32), Label(file.Str("name"), 13, "FFFFFF")), "384F68", 12, 18, 15));
             else preview.Children.Add(FileCard(file.Str("name"), file.Num("size")));
-            box.Children.Add(Tap(preview, () => extended && (file.Str("mime").StartsWith("video/") ||
-                file.Str("mime") == "image/gif" && AnimateStickers) ? PlayMedia(msg) : IsPhoto(msg) ? ViewPhotos(messages, msg) : Download(msg), 0, 1));
+            if (visual) box.Children.Add(preview);
+            else box.Children.Add(Tap(preview, () => Download(msg), 0, 1));
         }
         TextBlock? body = null;
         if (msg["attachment"] == null && !msg.Flag("deleted") && !prefs.Flag("smallEmoji") &&
@@ -106,9 +107,10 @@ public sealed partial class MainPage
         string color = own ? Palette.Colors.Outgoing : Paper;
         bool quickReact = prefs.Flag("doubleReact") && messageLibrary && thread == null && !msg.Flag("deleted");
         bool quickReply = (prefs.Flag("doubleReply") || messageLibrary && !quickReact) && CanSend && !msg.Flag("deleted");
-        var b = Tap(box, () => Wide || quickReact || quickReply ? Task.CompletedTask : Actions(msg), 11, 6,
+        var b = Tap(box, () => visual ? ViewMedia(messages, msg) :
+            Wide || quickReact || quickReply ? Task.CompletedTask : Actions(msg), 11, 6,
             msg.Seq() == jump && unreadAfter < 0 ? Dark ? "55492B" : "FFF0B7" : color, 14);
-        if (quickReply || quickReact || Wide)
+        if (!visual && (quickReply || quickReact || Wide))
         {
             b.DoubleTapped += (_, e) =>
             {

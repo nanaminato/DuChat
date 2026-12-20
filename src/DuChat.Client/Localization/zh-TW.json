@@ -497,5 +497,18 @@
   "ChangeServer": "修改伺服器位址",
   "ChangeServerHint": "將返回登入頁，請輸入新位址並重新登入。",
   "ForgetCertificate": "撤銷信任",
-  "ForgetCertificateHint": "移除此位址的憑證信任並返回登入頁？"
+  "ForgetCertificateHint": "移除此位址的憑證信任並返回登入頁？",
+  "MediaViewer": "媒體檢視器",
+  "MediaPrevious": "上一項",
+  "MediaNext": "下一項",
+  "MediaFull": "全螢幕",
+  "MediaRestore": "退出全螢幕",
+  "MediaPlay": "播放",
+  "MediaPause": "暫停",
+  "MediaMute": "靜音",
+  "MediaVolume": "音量",
+  "MediaSpeed": "播放速度",
+  "MediaPosition": "播放進度",
+  "MediaOpenError": "無法開啟此媒體，請重試或下載原始檔案。",
+  "MediaRotate": "順時針旋轉"
 }

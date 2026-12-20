@@ -34,7 +34,6 @@ public sealed partial class MainPage
         Conversation.Visibility = Wide || !showRail ? Visibility.Visible : Visibility.Collapsed;
         ResizeSheet();
         if (settingsHome != null && homeHadScale != CanScale) _ = Settings();
-        if (Viewer.Visibility == Visibility.Visible) FitPhoto();
         if (signedIn && (wasWide != Wide || Math.Abs(oldWidth - UiWidth) > 35))
         {
             if (wasWide != Wide) BuildRail();

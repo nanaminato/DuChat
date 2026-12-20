@@ -175,13 +175,14 @@ public sealed partial class MainPage
                 if (kind is "files" or "voice" or "video")
                 {
                     summary.Text = kind == "voice" ? T("VoiceNote") + "  " + Duration((file.Num("size") - VoiceClip.Header) / (VoiceClip.Rate * 2d)) : file.Str("name");
-                    var download = kind == "video" ? Icon("\uE768", T("Video"), () => PlayMedia(hit), Link) : Icon("\uE896", T("Download"), () => Download(hit), Link);
+                    FrameworkElement action = kind == "video" ? Glyph("\uE768", Link, 21)
+                        : Icon("\uE896", T("Download"), () => Download(hit), Link);
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    Grid.SetColumn(download, 2);
-                    row.Children.Add(download);
+                    Grid.SetColumn(action, 2);
+                    row.Children.Add(action);
                 }
             }
-            panel.Children.Add(Tap(row, () => OpenResult(chat.Id(), hit.Seq()), 12, 9, radius: 0));
+            panel.Children.Add(Tap(row, () => kind == "video" && IsVisual(hit) ? ViewMedia(hits.Rows(), hit) : OpenResult(chat.Id(), hit.Seq()), 12, 9, radius: 0));
         }
         if (!hits.Rows().Any() && !(panel == inlineHits && globalSearch && kind == "")) panel.Children.Add(Head(T("NoMatches")));
         if (hits.Rows().Count() == 50) panel.Children.Add(MenuItem("\uE70D", T("NextPage"), () => page(offset + 50)));

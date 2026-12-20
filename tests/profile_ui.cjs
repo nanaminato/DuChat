@@ -6,7 +6,7 @@ const { TEST_URL: url, TEST_PASSWORD: password } = process.env;
 async function run(browser) {
   assert.equal(new URL(url).hostname, '127.0.0.1');
   const page = await browser.newPage({
-    viewport: { width: 1152, height: 794 }, locale: 'zh-CN', serviceWorkers: 'block'
+    viewport: { width: 1152, height: 794 }, locale: 'zh-CN' // Keep Playwright's service-worker shim out of sandboxed viewer frames.
   });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -48,7 +48,9 @@ async function run(browser) {
     const avatar = response(api + 'avatars/hana');
     await click(904, 102);
     assert.ok((await avatar).ok());
-    await click(23, 26);
+    await page.frameLocator('iframe[data-duchat-viewer]').locator('#content img').waitFor({state:'visible'});
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('iframe[data-duchat-viewer]', {state:'detached'});
     const muted = response(room + '/preference');
     await click(1113, 315);
     assert.deepEqual((await muted).request().postDataJSON(), { key: 'muted', value: true });

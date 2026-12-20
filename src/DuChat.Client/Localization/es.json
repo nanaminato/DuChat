@@ -497,5 +497,18 @@
   "ChangeServer": "Cambiar dirección del servidor",
   "ChangeServerHint": "¿Volver al inicio de sesión para usar la nueva dirección?",
   "ForgetCertificate": "Retirar confianza",
-  "ForgetCertificateHint": "¿Retirar la confianza para esta dirección y volver al inicio de sesión?"
+  "ForgetCertificateHint": "¿Retirar la confianza para esta dirección y volver al inicio de sesión?",
+  "MediaViewer": "Visor multimedia",
+  "MediaPrevious": "Anterior",
+  "MediaNext": "Siguiente",
+  "MediaFull": "Pantalla completa",
+  "MediaRestore": "Salir de pantalla completa",
+  "MediaPlay": "Reproducir",
+  "MediaPause": "Pausar",
+  "MediaMute": "Silenciar",
+  "MediaVolume": "Volumen",
+  "MediaSpeed": "Velocidad de reproducción",
+  "MediaPosition": "Posición de reproducción",
+  "MediaOpenError": "No se pudo abrir este archivo. Vuelve a intentarlo o descarga el original.",
+  "MediaRotate": "Girar a la derecha"
 }

@@ -40,13 +40,13 @@ public sealed partial class MainPage
         if (bytes.Length == 0 || bytes.Length != msg["attachment"].Num("size"))
             throw new InvalidDataException(T("DownloadIncomplete"));
         await FileIO.WriteBytesAsync(file, bytes);
-        if (Viewer.Visibility != Visibility.Visible) await Close();
+        if (!ViewingMedia) await Close();
         Toast(T("Saved"));
     }
 #if !__ANDROID__
     private bool AcceptAttachment => signedIn && CanSend && input != null && editing == 0 && !sending &&
         attachment == null && Conversation.Visibility == Visibility.Visible &&
-        Overlay.Visibility != Visibility.Visible && Viewer.Visibility != Visibility.Visible;
+        Overlay.Visibility != Visibility.Visible && !ViewingMedia;
 
 #if __WASM__
     private void ReceiveBrowserFile(double position, string name)

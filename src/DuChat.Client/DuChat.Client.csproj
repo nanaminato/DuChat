@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
     <UnoSingleProject>true</UnoSingleProject>
     <UnoFeatures>Skia;Toolkit</UnoFeatures>
+    <UnoFeatures Condition="'$(TargetFramework)' == 'net11.0-desktop'">Skia;Toolkit;WebView</UnoFeatures>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -21,6 +22,8 @@
     <Compile Include="../Shared/VoiceClip.cs" Link="Services/VoiceClip.cs" />
     <EmbeddedResource Include="$(DuChatLanProfile)" LogicalName="DuChat.Lan.json"
                       Condition="'$(DuChatLanProfile)' != '' and '$(TargetFramework)' != 'net11.0-browserwasm'" />
+    <EmbeddedResource Include="Features/MediaViewer/viewer.html;Features/MediaViewer/viewer.css;Features/MediaViewer/viewer.js"
+                      LogicalName="DuChat.Viewer.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Localization/*.json" WithCulture="false" LogicalName="DuChat.Localization.%(Filename).json" />
     <PackageReference Include="QRCoder" Version="1.9.0" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" />

@@ -87,14 +87,6 @@ public sealed partial class MainPage
         if (version == callVersion) CallBanner.Children.Clear();
     }
 
-    private async Task PlayMedia(JsonObject message)
-    {
-        var source = api;
-        var grant = await source.Call(MessagePath(message) + "/play", Obj());
-        if (source != api || !signedIn) return;
-        await LaunchMedia(message["attachment"].Str("mime") == "image/gif" ? "gif" : "video", grant.Str("token"));
-    }
-
     private static string MediaPath(string kind, string token) => "/live.html#" + kind + "/" + token + "/" + Locale;
     private Task LaunchMedia(string kind, string token)
     {

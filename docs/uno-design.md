@@ -47,7 +47,7 @@
 
 服务端通过 `/me` 的 `dialogTools` 标记声明支持跨会话分类搜索和输入状态。图片、视频、文件、链接、语音搜索均按当前成员身份过滤。搜索结果按消息时间倒序排列，每页最多 50 条。收藏来源仍要求限定房间。最近打开的搜索结果在本机按服务器与账号隔离，最多保留 12 个会话编号，不保存输入的关键词。退出登录会清除记录。
 
-新进入会话时，客户端保留打开前的已读位置。超过一页时从该位置读取后续 50 条，用户可继续翻页或回到最新。分页中途不推进到末尾。相邻且间隔小于五分钟的同一发送者消息按天分组，未读线、被删除的消息和新引用会断开分组。图片查看器浏览当前加载的一组图片，完整图片按需读取。消息链接仅支持 HTTP 和 HTTPS，渲染时不请求第三方预览。
+新进入会话时，客户端保留打开前的已读位置。超过一页时从该位置读取后续 50 条，用户可继续翻页或回到最新。分页中途不推进到末尾。相邻且间隔小于五分钟的同一发送者消息按天分组，未读线、被删除的消息和新引用会断开分组。媒体查看器按需读取当前条目，关闭后保留聊天位置。消息链接仅支持 HTTP 和 HTTPS，渲染时不请求第三方预览。
 
 `Typing` 通过已验证身份的 SignalR 连接发送。服务端根据会话成员、禁言和屏蔽关系选择接收者。只向私聊、群聊和话题传递输入状态及发送者用户名，不保存草稿或输入记录。客户端停止输入约 3 秒后取消提示，接收方在约 5 秒未收到更新时主动清除。
 
@@ -73,7 +73,8 @@
 | [Features/Chats](../src/DuChat.Client/Features/Chats) | `Rooms.cs` 提供会话入口和展示信息，`ChatList.cs` 绘制列表与筛选，另有快捷操作、静音、清空记录和独立壁纸。 |
 | [Features/Conversation](../src/DuChat.Client/Features/Conversation) | `Conversation.cs` 打开会话与评论，`MessageHistory.cs` 加载和标记已读，`ConversationView.cs` 创建会话容器与标题栏。时间线、气泡、正文、消息操作、多选及输入提示各自独立。 |
 | [Features/Composer](../src/DuChat.Client/Features/Composer) | `Composer.cs` 管理输入框和草稿，`Outbox.cs` 负责发送、持久化与重试，`Attachments.cs` 处理选取、拖放和下载。表情、贴纸、语音消息也在这里。 |
-| [Features/Media](../src/DuChat.Client/Features/Media) | 图片加载与预览、视频播放和通话入口。浏览器通话页面在 `Platforms/WebAssembly/wwwroot`。 |
+| [Features/Media](../src/DuChat.Client/Features/Media) | 缩略图、头像加载和通话入口。浏览器通话页面在 `Platforms/WebAssembly/wwwroot`。 |
+| [Features/MediaViewer](../src/DuChat.Client/Features/MediaViewer) | 独立窗口、移动端全屏层、媒体浏览、缩放、播放及操作栏。 |
 | [Features/Search](../src/DuChat.Client/Features/Search) | 搜索面板与最近记录、会话内搜索、日期筛选、共享媒体和收藏来源。 |
 | [Features/Community](../src/DuChat.Client/Features/Community) | 联系人和资料、群成员、群组与频道创建、频道目录和管理员操作。 |
 | [Features/Settings](../src/DuChat.Client/Features/Settings) | 从 `Settings.cs` 进入账号、隐私、通知、文件夹、外观、壁纸、聊天和高级设置。 |
@@ -86,6 +87,15 @@
 - 启动标准模式时，`Boot` 调用 `ResumeStandard`，登录成功后由 `Enter` 载入账号状态并启动 `StartSynchronization`。来自旧账号的回调会先检查连接身份。
 - 收到变更后，`Signal` 合并事件，`Refresh` 核对会话和权限，必要时调用 `Fetch`。消息按 `DrawMessages`、`Bubble`、`LinkText` 的顺序生成时间线、气泡和正文。
 - 发送时，`SendMessage` 将内容写入待发队列，`Drain` 负责投递和重试。原生端的最近历史由 `HistoryCache` 按账号保存，和待发队列分开管理。
+
+## 统一媒体查看器
+
+[Features/MediaViewer](../src/DuChat.Client/Features/MediaViewer) 在 Windows、Android 和浏览器中复用同一套布局、手势和播放逻辑。聊天气泡按当前加载的消息顺序浏览图片、GIF 和视频。分类搜索和共享媒体只切换本页匹配项，头像单独查看。使用房间 ID 与消息序号定位条目，后台刷新替换 JSON 对象后仍能打开原消息。
+
+- `MediaViewer.cs` 复用当前账号的附件请求和证书校验。快速切换会取消旧请求，并用加载序号阻止过期结果覆盖新内容。图片解码前检查 3200 万像素上限，单个附件仍限 5 MiB。
+- `MediaSurface.cs` 负责窗口及消息通信。桌面端在主窗口所在显示器创建独立窗口，首次全屏，窗口化后按工作区保存大小和相对位置。Android 在应用的安全区内使用同一层查看器，系统返回键关闭，进入后台暂停视频。网页使用隔离的 iframe。
+- `viewer.html`、`viewer.css` 和 `viewer.js` 随客户端内嵌。媒体数据分块传递并在本地解码，页面不接收登录 Cookie、私有证书或附件访问凭证。切换和关闭时释放对象 URL。保存、定位和转发针对当前条目执行。通话仍保留原来的 WebRTC 路径。
+- Windows 需安装 WebView2 Runtime，Android 使用系统 WebView。视频支持范围取决于系统解码器。遇到不支持的格式，可下载原文件。移动端若限制自动播放，点中央播放按钮即可。
 
 ## 设置和遮罩
 

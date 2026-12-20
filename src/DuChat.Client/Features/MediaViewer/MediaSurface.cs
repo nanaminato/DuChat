@@ -1,0 +1,203 @@
+using Microsoft.UI.Windowing;
+#if __WASM__
+using System.Runtime.InteropServices.JavaScript;
+#endif
+
+namespace DuChat.Client;
+
+// The same offline document renders the media on all targets. The application owns the gallery,
+// authenticated transport and file picker. The document can only request actions on the current item.
+internal sealed partial class MediaSurface
+{
+    private readonly JsonObject preferences;
+#if __ANDROID__
+    private readonly Grid host;
+#endif
+    internal MediaSurface(Grid host, JsonObject preferences)
+    {
+        this.preferences = preferences;
+#if __ANDROID__
+        this.host = host;
+#endif
+    }
+
+    public Action<string>? Command { get; set; }
+    public bool SettingsChanged { get; private set; }
+    private bool closed, ready, full = false;
+    private readonly TaskCompletionSource initialized = new(TaskCreationOptions.RunContinuationsAsynchronously);
+#if !__WASM__
+    private Microsoft.UI.Xaml.Controls.WebView2? browser;
+#if !__ANDROID__
+    private Window? window;
+#endif
+#endif
+
+    private static string Resource(string name)
+    {
+        using var stream = typeof(MediaSurface).Assembly.GetManifestResourceStream("DuChat.Viewer." + name)
+            ?? throw new InvalidOperationException(name);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    private string Document()
+    {
+        var words = Obj();
+        foreach (var key in new[] { "Close", "Download", "GoMessage", "Forward", "ZoomIn", "ZoomOut", "ResetZoom",
+            "Retry", "MediaPrevious", "MediaNext", "MediaFull", "MediaRestore", "MediaPlay", "MediaPause",
+            "MediaMute", "MediaVolume", "MediaSpeed", "MediaPosition", "MediaOpenError", "MediaRotate" })
+            words[key] = T(key);
+        var config = Obj(("language", Locale), ("words", words), ("fullscreen", full),
+            ("reduce", preferences.Flag("reduceMotion") || preferences.Flag("powerSave")),
+            ("platform", OperatingSystem.IsBrowser() ? "web" : OperatingSystem.IsAndroid() ? "android" : "desktop"));
+        return Resource("viewer.html").Replace("/*STYLE*/", Resource("viewer.css"))
+            .Replace("/*SCRIPT*/", Resource("viewer.js")).Replace("/*CONFIG*/", config.ToJsonString());
+    }
+
+    public async Task Open()
+    {
+#if __WASM__
+        ShowFrame(Document(), Handle);
+        await Task.CompletedTask;
+#else
+        var view = browser = new Microsoft.UI.Xaml.Controls.WebView2();
+        view.WebMessageReceived += (_, args) =>
+        {
+            if (closed || browser != view) return;
+            if (args.WebMessageAsJson is { Length: <= 48 } json && json.StartsWith('"') &&
+                JsonNode.Parse(json) is JsonValue value && value.TryGetValue<string>(out var command))
+                view.DispatcherQueue.TryEnqueue(() => Handle(command));
+        };
+#if __ANDROID__
+        host.Visibility = Visibility.Visible;
+        host.Children.Add(view);
+#else
+        window = new Window { Title = "DuChat · " + T("MediaViewer") };
+        var root = new Grid { Background = Palette.Paint("000000") };
+        root.Children.Add(view);
+        window.Content = root;
+        window.Closed += (_, _) =>
+        {
+            if (!closed)
+            {
+                RememberWindow();
+                browser = null; // The OS already destroyed the native host.
+            }
+            window = null;
+            Handle("close");
+        };
+        PlaceWindow();
+        window.Activate();
+        if (!preferences.Flag("mediaWindowed")) ToggleFullScreen();
+#endif
+        await view.EnsureCoreWebView2Async();
+        if (closed) return;
+        view.NavigateToString(Document());
+        view.Focus(FocusState.Programmatic);
+#endif
+        await initialized.Task.WaitAsync(TimeSpan.FromSeconds(12));
+    }
+
+    private void Handle(string command)
+    {
+        if (closed) return;
+        if (command == "ready")
+        {
+            if (ready) return;
+            ready = true;
+            initialized.TrySetResult();
+        }
+        Command?.Invoke(command);
+    }
+
+    public Task Send(JsonObject data) => Deliver(data.ToJsonString());
+
+    public Task Chunk(int id, string base64) =>
+        Deliver($"{{\"action\":\"chunk\",\"id\":{id},\"data\":\"{base64}\"}}");
+
+    private async Task Deliver(string json)
+    {
+        if (!ready || closed) return;
+#if __WASM__
+        PostFrame(json);
+        await Task.CompletedTask;
+#else
+        if (browser != null) await browser.ExecuteScriptAsync("window.receiveMedia(" + json + ")");
+#endif
+    }
+
+    public void ToggleFullScreen()
+    {
+#if !__ANDROID__ && !__WASM__
+        if (window == null || closed) return;
+        if (!full) RememberWindow();
+        full = !full;
+        window.AppWindow.SetPresenter(full ? AppWindowPresenterKind.FullScreen : AppWindowPresenterKind.Default);
+        if (!full) PlaceWindow();
+        preferences["mediaWindowed"] = !full;
+        SettingsChanged = true;
+        if (ready) _ = Send(Obj(("action", "fullscreen"), ("full", full)));
+#endif
+    }
+
+#if !__ANDROID__ && !__WASM__
+    private void PlaceWindow()
+    {
+        var main = App.Host.AppWindow;
+        var area = WorkArea(main);
+        int width = Math.Min(area.Width, preferences.Num("viewerWidth") is >= 400 and var w ? (int)w : 1000);
+        int height = Math.Min(area.Height, preferences.Num("viewerHeight") is >= 280 and var h ? (int)h : 720);
+        int x = preferences.ContainsKey("viewerX") ? (int)preferences.Num("viewerX") : (area.Width - width) / 2;
+        int y = preferences.ContainsKey("viewerY") ? (int)preferences.Num("viewerY") : (area.Height - height) / 2;
+        window!.AppWindow.Resize(new(width, height));
+        window.AppWindow.Move(new(area.X + Math.Clamp(x, 0, area.Width - width),
+            area.Y + Math.Clamp(y, 0, area.Height - height)));
+    }
+
+    private void RememberWindow()
+    {
+        if (full || window == null || !ready) return;
+        var app = window.AppWindow;
+        if (app.Presenter is OverlappedPresenter presenter && presenter.State != OverlappedPresenterState.Restored) return;
+        if (app.Size.Width < 400 || app.Size.Height < 280) return;
+        var area = WorkArea(app);
+        preferences["viewerWidth"] = app.Size.Width;
+        preferences["viewerHeight"] = app.Size.Height;
+        preferences["viewerX"] = app.Position.X - area.X;
+        preferences["viewerY"] = app.Position.Y - area.Y;
+        SettingsChanged = true;
+    }
+#endif
+
+    public void Close()
+    {
+        if (closed) return;
+        closed = true;
+        initialized.TrySetResult();
+        Command = null;
+#if __WASM__
+        HideFrame();
+#else
+        var view = browser;
+        browser = null;
+        if (view != null && ready) view.NavigateToString("<body style=\"background:black\"></body>");
+#if __ANDROID__
+        host.Children.Clear();
+        host.Visibility = Visibility.Collapsed;
+#else
+        RememberWindow();
+        window?.Close();
+        window = null;
+#endif
+#endif
+    }
+
+#if __WASM__
+    [JSImport("showViewer","duchat")]
+    private static partial void ShowFrame(string html, [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> receive);
+    [JSImport("postViewer","duchat")]
+    private static partial void PostFrame(string json);
+    [JSImport("hideViewer","duchat")]
+    private static partial void HideFrame();
+#endif
+}

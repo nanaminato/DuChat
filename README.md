@@ -70,7 +70,9 @@ DuChat 是可自托管的即时通讯应用。[共享客户端](src/DuChat.Clien
 - 点击主菜单账号旁的箭头，可添加账号或切换到已登录账号。只有当前账号保持实时连接。网页同源标签页共享当前登录状态。
 - 在聊天右上角的「…」里设置「消息免打扰」和「聊天背景」。背景只对本机的当前会话生效。可在「通知与声音」中管理已静音的会话。
 - 私聊中「清空聊天记录」保留列表入口，「删除聊天」同时移除入口。默认仅影响自己，另选双向操作会影响对方。确认后 5 秒内可撤销。已转发的副本和已下载的文件会保留。
-- 从表情面板的齿轮进入贴纸管理，导入自己的图片或 GIF。选择后在输入区确认发送。点击聊天中的视频可播放，支持的编码由浏览器决定。
+- 从表情面板的齿轮进入贴纸管理，导入自己的图片或 GIF。选择后在输入区确认发送。点击图片、视频或 GIF 可在 [统一媒体查看器](docs/uno-design.md#统一媒体查看器) 中浏览，无须跳转外部浏览器。
+- Windows 使用独立窗口，首次打开为全屏，双击或按 F11 切换窗口模式，Esc 关闭。左右方向键翻页，滚轮缩放图片，拖动查看细节，空格播放或暂停，M 切换视频静音。请保留 Microsoft Edge WebView2 Runtime。
+- 手机和平板横滑翻页，双击或双指缩放图片，向下滑动或按系统返回键关闭。视频支持进度拖动和倍速。若系统限制自动播放，请点击播放按钮。
 - 「隐私和安全」可设置在线状态的可见性。向已确认的在线联系人发起一对一通话时，从主菜单「通话」或私聊标题栏进入。对方需要允许来电。Windows 和 Android 会打开浏览器，在通话页加入并按需授权。
 - 部署时同步更新服务端和网页资源，包括 `live.html`、`live.js` 和 `duchat.js`。浏览器通话需要 HTTPS 或本机回环地址。手机访问电脑的局域网 HTTP 地址时可能无法授权麦克风或摄像头。当前只支持 WebRTC 直连，不提供中继。
 
@@ -111,7 +113,7 @@ Windows 可选用 [LocalServer.ps1](tools/LocalServer.ps1) 在当前用户登录
 - 使用 `.\tools\LocalServer.ps1 -Action Status` 查询当前可用地址及 SHA-256 指纹。手机和平板填写实际的 `https://电脑IP:5191`。不要填 `0.0.0.0`，也不要在原生客户端的地址中加 `/chat`。
 - 在登录页点击地址旁的锁，或直接尝试登录。首次使用自签名证书时请与电脑逐位核对指纹，确认一致后勾选并点击「在此设备信任该证书」，再登录或注册。若遇到意外的证书变化，请取消。信任仅对本机 DuChat 内该 IP 和端口下的特定证书生效，HTTPS 和实时连接共用该校验。
 - 同网段换 IP 时，在登录页手动修改地址。已登录的用户可在「设置 → 隐私和安全 → 服务器证书」中选择「修改服务器地址」或「撤销信任」。更改地址后需要重新核对指纹并登录。若证书仍标有原 IP，需确认地址变更属实、仍在同一网段且完整指纹一致。服务端记录不变。本机缓存与待发送队列按服务器地址和账号隔离，不会自动迁移。
-- 可选地在 Windows 或 Android 发布命令中追加 `"-p:DuChatLanProfile=$env:LOCALAPPDATA\DuChat\Server\client.json"`，仅用于预填服务器地址。通用客户端同样支持手动信任，无需为换 IP 重新打包。系统浏览器、外部播放器及浏览器通话使用独立的证书信任设置。
+- 可选地在 Windows 或 Android 发布命令中追加 `"-p:DuChatLanProfile=$env:LOCALAPPDATA\DuChat\Server\client.json"`，仅用于预填服务器地址。通用客户端同样支持手动信任，无需为换 IP 重新打包。独立浏览器和浏览器通话使用系统的证书信任设置。
 - 证书有效期为 3 年。更换到其他网段或证书到期时，先停服，执行 `.\tools\LocalServer.ps1 -Action Configure -Address 新地址 -Renew`，重新启动，然后在各设备上核对新指纹。账号、邀请码和数据库保留。
 
 ## Windows 与 Android
@@ -168,6 +170,7 @@ python tests/extended.py
 npm install --prefix data/ui-tests playwright --no-audit --no-fund
 $env:NODE_PATH = (Resolve-Path data/ui-tests/node_modules).Path
 python tests/web_ui.py
+python tests/viewer_ui.py
 python tests/live_ui.py
 ```
 
