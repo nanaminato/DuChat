@@ -18,12 +18,16 @@ public sealed partial class MainPage
         var invite = Secret(T("InviteCode"));
         password.Password = passwordValue;
         invite.Password = inviteValue;
-        refreshLogin = () => Login(register, address.Text, name.Text, password.Password, invite.Password);
+        Action refresh = () => Login(register, address.Text, name.Text, password.Password, invite.Password);
+        refreshLogin = refresh;
         var logo = new Image { Width = 78, Height = 78, Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/duchat.png")) };
         var title = Label("DuChat", 30, Ink, true);
         title.HorizontalAlignment = HorizontalAlignment.Center;
         var body = Stack(12, logo, title);
-        if (!OperatingSystem.IsBrowser()) body.Children.Add(address);
+#if !__WASM__
+        var review = Icon("\uE72E", T("ServerCertificate"), () => ReviewCertificate(ChatApi.ParseServer(address.Text)), Link);
+        body.Children.Add(Row(0, address, review));
+#endif
         body.Children.Add(name);
         body.Children.Add(password);
         if (register) body.Children.Add(invite);
@@ -32,8 +36,12 @@ public sealed partial class MainPage
             var origin = ChatApi.ParseServer(address.Text);
             if (!origin.IsLoopback && origin.Scheme != "https")
                 throw new InvalidDataException(T("UseHTTPSForRemoteServers"));
+#if !__WASM__
+            if (LanProfile.Supports(origin) && !await CheckLoginCertificate(origin)) return;
+            if (!ReferenceEquals(refreshLogin, refresh) || origin != ChatApi.ParseServer(address.Text)) return;
+#endif
             if (api != null) await api.DisposeAsync();
-            api = new ChatApi(origin);
+            api = await ChatApi.Open(origin);
             var data = Obj(("name", name.Text.Trim()), ("password", password.Password));
             if (register)
             {
@@ -50,7 +58,7 @@ public sealed partial class MainPage
         });
         body.Children.Add(submit);
         body.Children.Add(Tap(Label(register ? T("AlreadyRegisteredSignIn") : T("RegisterWithInviteCode"), 14, Link),
-            () => { Login(!register); return Task.CompletedTask; }));
+            () => { Login(!register, address.Text, name.Text); return Task.CompletedTask; }));
         var options = Row(0, Tap(Across(8, Glyph("\uE774", Link, 16), Label(LanguageName, 14, Link)), ChooseLanguage),
             Tap(Across(8, Glyph("\uE790", Link, 16), Label(T("Theme"), 14, Link)), Appearance));
         body.Children.Add(options);

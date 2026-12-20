@@ -482,5 +482,20 @@
   "StickerTrigger": "Linked emoji (optional)",
   "CustomEmoji": "Send as small emoji",
   "ChooseFile": "Choose file",
-  "RemoveSticker": "Remove this sticker?"
+  "RemoveSticker": "Remove this sticker?",
+  "ServerCertificate": "Server certificate",
+  "LanCertificateOnly": "Manual trust is available for private IPv4 HTTPS servers only.",
+  "TrustedHere": "Trusted on this device",
+  "CheckCertificate": "Check current certificate",
+  "CertificateChanged": "Certificate changed. Cancel unless you expected a replacement.",
+  "CertificateAddressMismatch": "The certificate lists a different IP. Confirm the computer changed IP and compare the full fingerprint.",
+  "InvalidCertificate": "The certificate is invalid or ineligible for manual trust.",
+  "CheckFingerprint": "Run LocalServer.ps1 -Action Status on the server PC. Trust only if the full SHA-256 fingerprint matches.",
+  "FingerprintMatches": "I checked the entire fingerprint and it matches",
+  "TrustCertificate": "Trust on this device",
+  "CertificateSaved": "Certificate trusted. Continue signing in or registering.",
+  "ChangeServer": "Change server address",
+  "ChangeServerHint": "Return to sign-in to enter the new address and sign in again?",
+  "ForgetCertificate": "Remove trust",
+  "ForgetCertificateHint": "Remove trust for this address and return to sign-in?"
 }

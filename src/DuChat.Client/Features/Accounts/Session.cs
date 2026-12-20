@@ -11,7 +11,7 @@ public sealed partial class MainPage
     private async Task ResumeStandard()
     {
         JsonObject session = Parse(await Device.Read("session"));
-        api = new ChatApi(ChatApi.ParseServer(Server), session.Str("server") == ChatApi.ParseServer(Server).ToString() ? session.Str("cookie") : "");
+        api = await ChatApi.Open(ChatApi.ParseServer(Server), session.Str("server") == ChatApi.ParseServer(Server).ToString() ? session.Str("cookie") : "");
         if (OperatingSystem.IsBrowser() || api.Session != "")
         {
             try { await Enter(); }
@@ -79,7 +79,7 @@ public sealed partial class MainPage
         pulse.Stop();
         await Close();
         var old = api;
-        api = new ChatApi(ChatApi.ParseServer(Server));
+        api = await ChatApi.Open(ChatApi.ParseServer(Server));
         _ = old.DisposeAsync();
         selected = folder = filter = user = "";
         rooms = friends = new JsonArray();

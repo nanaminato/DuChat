@@ -482,5 +482,20 @@
   "StickerTrigger": "関連する絵文字（任意）",
   "CustomEmoji": "小さな絵文字として送信",
   "ChooseFile": "ファイルを選択",
-  "RemoveSticker": "このスタンプを削除しますか？"
+  "RemoveSticker": "このスタンプを削除しますか？",
+  "ServerCertificate": "サーバー証明書",
+  "LanCertificateOnly": "手動で信頼できるのは LAN 内の IPv4 HTTPS サーバーのみです。",
+  "TrustedHere": "この端末で信頼済み",
+  "CheckCertificate": "現在の証明書を確認",
+  "CertificateChanged": "証明書が変更されました。心当たりがなければキャンセルしてください。",
+  "CertificateAddressMismatch": "証明書の IP が異なります。PC の IP 変更と指紋全体を確認してください。",
+  "InvalidCertificate": "証明書が無効か、手動で信頼できません。",
+  "CheckFingerprint": "PC で LocalServer.ps1 -Action Status を実行し、SHA-256 がすべて一致する場合のみ信頼してください。",
+  "FingerprintMatches": "指紋全体の一致を確認しました",
+  "TrustCertificate": "この端末で信頼する",
+  "CertificateSaved": "信頼しました。ログインまたは登録を続けてください。",
+  "ChangeServer": "サーバーアドレスを変更",
+  "ChangeServerHint": "ログイン画面に戻り、新しいアドレスでログインしますか？",
+  "ForgetCertificate": "信頼を取り消す",
+  "ForgetCertificateHint": "このアドレスの信頼を取り消し、ログイン画面に戻りますか？"
 }

@@ -36,6 +36,7 @@ internal static partial class Device
         browserLanguage = BrowserLanguage();
         Target = Query();
 #else
+        if (LanProfile.DefaultOrigin is { } lan) Origin = lan.GetLeftPart(UriPartial.Authority);
         await Task.CompletedTask;
 #endif
     }

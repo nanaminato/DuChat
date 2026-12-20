@@ -43,7 +43,7 @@ public class PushService : FirebaseMessagingService
     {
         var raw = await Device.Read("session");
         if (raw == "" || JsonNode.Parse(raw) is not JsonObject session || await Device.Read("push") != session.Str("scope")) return;
-        await using var api = new ChatApi(ChatApi.ParseServer(session.Str("server")), session.Str("cookie"));
+        await using var api = await ChatApi.Open(ChatApi.ParseServer(session.Str("server")), session.Str("cookie"));
         var notice = await api.Call("settings/fcm/notices/" + id);
         if (await Device.Read("session") != raw) return;
         var manager = (NotificationManager)GetSystemService(NotificationService)!;

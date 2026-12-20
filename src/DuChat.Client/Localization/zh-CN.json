@@ -482,5 +482,20 @@
   "StickerTrigger": "关联表情（可选）",
   "CustomEmoji": "作为小表情发送",
   "ChooseFile": "选择文件",
-  "RemoveSticker": "移除此贴纸？"
+  "RemoveSticker": "移除此贴纸？",
+  "ServerCertificate": "服务器证书",
+  "LanCertificateOnly": "仅支持手动信任局域网 IPv4 的 HTTPS 证书。",
+  "TrustedHere": "此设备已信任该证书",
+  "CheckCertificate": "检查当前证书",
+  "CertificateChanged": "证书已更换。如果不是你主动更新的，请取消。",
+  "CertificateAddressMismatch": "证书上的 IP 与当前地址不同。请确认电脑已更换 IP，并核对完整指纹。",
+  "InvalidCertificate": "证书已失效或不符合信任条件。",
+  "CheckFingerprint": "在电脑上运行 LocalServer.ps1 -Action Status，逐位核对 SHA-256。仅在完全一致时信任。",
+  "FingerprintMatches": "我已核对完整指纹，确认一致",
+  "TrustCertificate": "在此设备信任该证书",
+  "CertificateSaved": "已信任，请继续登录或注册",
+  "ChangeServer": "修改服务器地址",
+  "ChangeServerHint": "将返回登录页，请填写新地址并重新登录。",
+  "ForgetCertificate": "撤销信任",
+  "ForgetCertificateHint": "移除此地址的证书信任并返回登录页？"
 }

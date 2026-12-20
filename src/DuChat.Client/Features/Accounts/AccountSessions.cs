@@ -26,7 +26,7 @@ public sealed partial class MainPage
             var choose = Tap(row, async () =>
             {
                 if (signedIn) await Park();
-                var next = new ChatApi(identity, entry.Str("cookie"));
+                var next = await ChatApi.Open(identity, entry.Str("cookie"));
                 try
                 {
                     if (OperatingSystem.IsBrowser()) await next.Call("accounts/" + entry.Id() + "/switch", Obj());

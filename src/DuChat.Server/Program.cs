@@ -11,7 +11,7 @@ using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 6 * 1024 * 1024);
-builder.WebHost.UseUrls(builder.Configuration["Chat:Url"] ?? "http://127.0.0.1:5190");
+LanHosting.Configure(builder);
 var config = builder.Configuration;
 string Required(string key) => config[key] ?? throw new InvalidOperationException("Set " + key);
 string invite = Required("Chat:Invite");

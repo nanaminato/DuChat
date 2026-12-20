@@ -8,6 +8,10 @@ public sealed partial class MainPage
     {
         var box = SettingsPage(T("PrivacyAndSecurity"), back);
         GroupLabel(box, T("PrivacyAndSecurity"));
+#if !__WASM__
+        if (LanProfile.Supports(api.Origin))
+            box.Children.Add(MenuItem("\uE72E", T("ServerCertificate"), () => ReviewCertificate(api.Origin), api.Origin.Authority));
+#endif
         box.Children.Add(MenuItem("\uE8D0", T("BlockedAccounts"), Blocks));
         box.Children.Add(MenuItem("\uE72E", T("ChangePassword"), PasswordSettings));
         box.Children.Add(MenuItem("\uE772", T("Devices"), () => Sessions(Privacy)));

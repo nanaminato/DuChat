@@ -46,13 +46,38 @@ internal sealed class ChatApi : IAsyncDisposable
         return uri;
     }
 
-    public ChatApi(Uri origin, string session = "")
+#if __WASM__
+    public static Task<ChatApi> Open(Uri origin, string session = "") => Task.FromResult(new ChatApi(origin, session));
+
+    private ChatApi(Uri origin, string session)
+#else
+    private readonly LanProfile? lan;
+
+    public static async Task<ChatApi> Open(Uri origin, string session = "") =>
+        new(origin, session, await LanProfile.Load(origin));
+
+    private ChatApi(Uri origin, string session, LanProfile? profile)
+#endif
     {
         Origin = origin;
         if (session.Length > 0)
             cookies.Add(origin, new Cookie("DuChat.Session", session, "/") { HttpOnly = true, Secure = origin.Scheme == "https" });
-        http = OperatingSystem.IsBrowser() ? new HttpClient() :
-            new HttpClient(new HttpClientHandler { CookieContainer = cookies, AllowAutoRedirect = false });
+#if __WASM__
+        http = new HttpClient();
+#else
+        lan = profile;
+        if (lan != null)
+        {
+            http = new HttpClient(new SocketsHttpHandler
+            {
+                CookieContainer = cookies,
+                AllowAutoRedirect = false,
+                UseProxy = false,
+                SslOptions = new() { RemoteCertificateValidationCallback = lan.Verify }
+            });
+        }
+        else http = new HttpClient(new HttpClientHandler { CookieContainer = cookies, AllowAutoRedirect = false });
+#endif
         http.BaseAddress = new Uri(origin, "/api/chat/");
         http.Timeout = TimeSpan.FromSeconds(35);
         http.DefaultRequestHeaders.Add("X-DuChat", "1");
@@ -76,7 +101,11 @@ internal sealed class ChatApi : IAsyncDisposable
                 {
                     options.Transports = HttpTransportType.WebSockets;
                     options.SkipNegotiation = true;
-                    if (!OperatingSystem.IsBrowser()) options.Cookies = cookies;
+#if !__WASM__
+                    options.Cookies = cookies;
+                    if (lan != null)
+                        options.WebSocketConfiguration = socket => socket.RemoteCertificateValidationCallback = lan.Verify;
+#endif
                 }).AddJsonProtocol(o => o.PayloadSerializerOptions.TypeInfoResolverChain.Insert(0, HubTypes.Default))
                   .WithAutomaticReconnect().Build();
                 foreach (string name in new[] { "roomChanged", "readChanged", "socialChanged", "identityChanged" })

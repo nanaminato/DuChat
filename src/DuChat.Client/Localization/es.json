@@ -482,5 +482,20 @@
   "StickerTrigger": "Emoji asociado (opcional)",
   "CustomEmoji": "Enviar como emoji pequeño",
   "ChooseFile": "Elegir archivo",
-  "RemoveSticker": "¿Eliminar este sticker?"
+  "RemoveSticker": "¿Eliminar este sticker?",
+  "ServerCertificate": "Certificado del servidor",
+  "LanCertificateOnly": "Solo se admiten certificados HTTPS de direcciones IPv4 privadas.",
+  "TrustedHere": "Certificado de confianza en este dispositivo",
+  "CheckCertificate": "Comprobar certificado actual",
+  "CertificateChanged": "El certificado ha cambiado. Cancela si no esperabas este cambio.",
+  "CertificateAddressMismatch": "La IP del certificado no coincide. Confirma el cambio de IP del equipo y compara toda la huella.",
+  "InvalidCertificate": "El certificado no es válido o no se puede aceptar manualmente.",
+  "CheckFingerprint": "Ejecuta LocalServer.ps1 -Action Status en el equipo servidor. Confía solo si coincide toda la huella SHA-256.",
+  "FingerprintMatches": "He verificado que toda la huella coincide",
+  "TrustCertificate": "Confiar en este dispositivo",
+  "CertificateSaved": "Certificado aceptado. Continúa con el inicio de sesión o el registro.",
+  "ChangeServer": "Cambiar dirección del servidor",
+  "ChangeServerHint": "¿Volver al inicio de sesión para usar la nueva dirección?",
+  "ForgetCertificate": "Retirar confianza",
+  "ForgetCertificateHint": "¿Retirar la confianza para esta dirección y volver al inicio de sesión?"
 }

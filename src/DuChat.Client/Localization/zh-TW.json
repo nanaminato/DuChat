@@ -482,5 +482,20 @@
   "StickerTrigger": "關聯表情（選填）",
   "CustomEmoji": "作為小表情傳送",
   "ChooseFile": "選擇檔案",
-  "RemoveSticker": "移除此貼圖？"
+  "RemoveSticker": "移除此貼圖？",
+  "ServerCertificate": "伺服器憑證",
+  "LanCertificateOnly": "僅支援手動信任區域網路 IPv4 的 HTTPS 憑證。",
+  "TrustedHere": "此裝置已信任此憑證",
+  "CheckCertificate": "檢查目前的憑證",
+  "CertificateChanged": "憑證已變更。若不是你主動更新的，請取消。",
+  "CertificateAddressMismatch": "憑證上的 IP 與目前位址不同。請確認電腦已變更 IP 並核對完整指紋。",
+  "InvalidCertificate": "憑證已失效或不符合信任條件。",
+  "CheckFingerprint": "在電腦上執行 LocalServer.ps1 -Action Status，逐位核對 SHA-256。僅在完全相符時信任。",
+  "FingerprintMatches": "我已核對完整指紋，確認相符",
+  "TrustCertificate": "在此裝置信任此憑證",
+  "CertificateSaved": "已信任，請繼續登入或註冊",
+  "ChangeServer": "修改伺服器位址",
+  "ChangeServerHint": "將返回登入頁，請輸入新位址並重新登入。",
+  "ForgetCertificate": "撤銷信任",
+  "ForgetCertificateHint": "移除此位址的憑證信任並返回登入頁？"
 }
