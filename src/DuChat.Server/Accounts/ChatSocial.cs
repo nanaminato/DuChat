@@ -230,6 +230,15 @@ static class ChatSocialEndpoints
 {
     public static void Map(RouteGroupBuilder api, ChatStore store)
     {
+        api.MapGet("/rooms/{room:guid}/info", async (Guid room, ClaimsPrincipal user) =>
+            await store.GetRoomInfo(Id(user), room.ToString()) is { } info ? Results.Ok(info) : Results.NotFound());
+        api.MapDelete("/friends/{peer:guid}", async (Guid peer, ClaimsPrincipal user, IHubContext<ChatHub> hub) =>
+        {
+            string id = Id(user), other = peer.ToString();
+            if (!await store.RemoveContact(id, other)) return Results.NotFound();
+            await hub.Clients.Users([id, other]).SendAsync("socialChanged", "");
+            return Results.NoContent();
+        });
         api.MapGet("/people", (string q, ClaimsPrincipal user) =>
             Username(q.Trim().TrimStart('@')) is { } name ? store.FindPerson(Id(user), name) : Task.FromResult(Array.Empty<Person>()));
         api.MapGet("/friends", (ClaimsPrincipal user) => store.Friends(Id(user)));

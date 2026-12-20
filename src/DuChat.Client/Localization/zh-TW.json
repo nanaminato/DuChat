@@ -415,5 +415,19 @@
   "GlobalSearch": "全域搜尋",
   "ContactHint": "輸入完整的 @使用者名稱，即可找到同一伺服器上的人。",
   "NoPeople": "找不到使用者",
-  "NoResults": "找不到搜尋結果"
+  "NoResults": "找不到搜尋結果",
+  "UserInfo": "個人資訊",
+  "GroupInfo": "群組資訊",
+  "ChannelInfo": "頻道資訊",
+  "MemberCount": "人",
+  "Copied": "已複製",
+  "Contact": "聯絡人",
+  "Handle": "使用者名稱",
+  "ShareBio": "向聯絡人顯示個人簡介",
+  "CommonGroups": "共同群組",
+  "CancelRequest": "撤回好友申請",
+  "RemoveContact": "刪除聯絡人",
+  "KeepHistory": "雙方將解除好友關係，聊天記錄會保留。",
+  "PinnedMessage": "置頂訊息",
+  "ViewAvatar": "檢視頭像"
 }

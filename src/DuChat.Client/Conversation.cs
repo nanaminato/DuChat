@@ -31,6 +31,7 @@ public sealed partial class MainPage
         StopAudio();
         headerActivity = null;
         request++;
+        selecting = false;
         chosen.Clear();
         forwardIds.Clear();
         jump = reply = editing = post = 0;
@@ -49,8 +50,10 @@ public sealed partial class MainPage
         await Close();
         HidePhotos();
         if (globalSearch && at == 0 || searchRoom != "" && (!Wide || id != searchRoom || at == 0)) EndSearch();
+        bool followInfo = selected != id && Inspector.Visibility == Visibility.Visible && UiWidth >= 1020;
         if (selected != id)
         {
+            inspectorBack = null;
             Inspector.Visibility = Visibility.Collapsed;
             Inspector.Children.Clear();
         }
@@ -67,6 +70,7 @@ public sealed partial class MainPage
         DrawList();
         DrawRoom();
         if (Room == null) return;
+        if (followInfo && Room is { } target) _ = Run(() => Details(target));
         var expected = request;
         try { await Fetch(); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
@@ -218,7 +222,7 @@ public sealed partial class MainPage
     {
         if (Room is not { } room) return;
         header.Children.Clear();
-        if (chosen.Count > 0) { SelectionBar(); return; }
+        if (Selecting) { SelectionBar(); return; }
         var back = Icon("\uE72B", T("Back"), () => { Back(); return Task.CompletedTask; });
         if (Wide && room.Str("type") != "saved" && thread == null && jump == 0) back.Visibility = Visibility.Collapsed;
         var text = Stack(0, Label(Title(room), Wide ? 14 : 16, Ink, true), thread == null
@@ -228,13 +232,13 @@ public sealed partial class MainPage
         var title = Row(1, avatar, text);
         title.ColumnSpacing = Wide ? 0 : 10;
         var buttons = Across(0, Icon("\uE721", T("Search"), () => Search(selected)));
-        if (Wide) buttons.Children.Add(Icon("\uE8A0", T("Details"), () =>
+        if (Wide) buttons.Children.Add(Icon("\uE8A0", InfoTitle(room), () =>
         {
-            if (Inspector.Visibility != Visibility.Visible) return Details(room);
+            if (Inspector.Visibility != Visibility.Visible) return room.Str("type") == "saved" && messageLibrary ? SavedSources(room) : Details(room);
             HideInspector();
             return Task.CompletedTask;
         }));
-        buttons.Children.Add(Icon("\uE712", T("More"), () => RoomMenu(room, new Windows.Foundation.Point(UiWidth - (Inspector.Visibility == Visibility.Visible ? Inspector.Width : 0) - 298, 50))));
+        buttons.Children.Add(Icon("\uE712", T("More"), () => ChatMenu(room, new Windows.Foundation.Point(UiWidth - (Inspector.Visibility == Visibility.Visible ? Inspector.Width : 0) - 298, 50))));
         var bar = Row(1, back, Tap(title, () => room.Str("type") == "saved" && messageLibrary ? SavedSources(room) : Details(room), 4, 0), buttons);
         bar.Margin = new(Wide ? 12 : 2, 7, 5, 7);
         var lines = Stack(0, bar, new Grid { Height = 1, Background = Paint(Line) });
@@ -281,7 +285,7 @@ public sealed partial class MainPage
     private Task RoomMenu(JsonObject room, Windows.Foundation.Point? anchor = null)
     {
         var panel = ContextActions(Title(room), anchor);
-        panel.Children.Add(MenuItem("\uE77B", T("Details"), () => Details(room)));
+        panel.Children.Add(MenuItem("\uE77B", InfoTitle(room), () => Details(room)));
         panel.Children.Add(MenuItem("\uE721", T("SearchInChat"), () => Search(room.Id())));
         if (room.Str("type") != "saved")
         {
@@ -393,7 +397,7 @@ public sealed partial class MainPage
             bool joined = Joined(index);
             var bubble = Bubble(room, msg, joined, Joined(index + 1));
             if (joined) bubble.Margin = new(0, -3, 0, 0);
-            if (chosen.Count == 0 || msg.Flag("deleted")) timeline.Children.Add(bubble);
+            if (!Selecting || msg.Flag("deleted")) timeline.Children.Add(bubble);
             else
             {
                 bool marked = chosen.Contains(msg.Seq());
@@ -564,7 +568,14 @@ public sealed partial class MainPage
         var avatar = own ? AccountAvatar(33) : room.Str("type") == "direct" ? Avatar(room, 33) : Initial(msg.Str("sender"), 33);
         if (more) avatar.Opacity = 0;
         avatar.VerticalAlignment = VerticalAlignment.Bottom;
-        var row = Row(1, avatar, content);
+        FrameworkElement badge = avatar;
+        if (!more && !Selecting && thread == null && msg.Str("sender") is { Length: > 0 } sender)
+        {
+            badge = Tap(avatar, () => SenderProfile(room, sender), 0, 0, radius: 17);
+            badge.VerticalAlignment = VerticalAlignment.Bottom;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(badge, sender);
+        }
+        var row = Row(1, badge, content);
         row.ColumnSpacing = 8;
         return row;
     }

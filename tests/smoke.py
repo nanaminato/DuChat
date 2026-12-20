@@ -186,6 +186,10 @@ def run(directory):
         assert bob("/search?q=demo&kind=files")[0]["roomId"] == direct
         assert not bob("/search?q=voice&kind=files")
         assert not carol("/search?q=&kind=voice")
+        info = f"/rooms/{direct}/info"
+        carol(info, status=404)
+        assert alice("/me")["roomInfo"]
+        assert bob(info)["voice"] == 1 and bob(info)["files"] == 1 and bob(info)["links"] == 0
         assert not carol("/search?q=&kind=files")
         carol("/search?q=&kind=saved", status=400)
         bob("/settings/archive", dict(keep=True))
@@ -222,6 +226,16 @@ def run(directory):
         alice("/settings/devices/revoke", dict(id=extra["id"]))
         device("/me", status=401)
         group = alice("/rooms", dict(type="group", title="Group", members=["bob"]))["id"]
+        assert bob(info)["commonGroups"] == [group] and not bob(info)["bio"]
+        assert alice(f"/rooms/{group}/info")["members"] == 2
+        alice("/settings/privacy", dict(groupInvites=False, shareBio=True))
+        assert bob(info)["bio"] == "Hi"
+        carol("/friends/" + peer["id"], status=404, method="DELETE")
+        bob("/friends/" + peer["id"], status=204, method="DELETE")
+        assert not alice("/friends") and not bob(info)["bio"] and bob(path)
+        alice("/friends", dict(username="bob"))
+        alice("/friends/" + bob("/me")["id"], status=204, method="DELETE")
+        assert not bob("/friends")
         members = alice(f"/rooms/{group}/members")
         assert {m["name"] for m in members if m["owner"]} == {"alice"}
         topic = alice(f"/rooms/{group}/topics", dict(title="Topic"))["id"]
@@ -260,6 +274,14 @@ def run(directory):
         bob(news, message("still denied"), 403)
         alice(admin, dict(rights=0), method="PUT")
         bob(profile, update, 403, method="PUT")
+        link = alice(path, message("https://example.org/read"))
+        assert bob(info)["links"] == 1
+        alice(path + f"/{link['sequence']}/delete", {})
+        assert not bob(info)["links"]
+        alice("/settings/blocks", dict(username="bob", blocked=True), 204)
+        assert alice(info)["blocked"] and not bob(info)["blocked"]
+        assert not alice(info)["commonGroups"] and not bob(info)["commonGroups"]
+        alice("/settings/blocks", dict(username="bob", blocked=False), 204)
         bob("/logout", {})
         bob(path, status=401)
     with server(directory, invite) as url:

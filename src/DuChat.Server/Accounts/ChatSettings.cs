@@ -8,7 +8,7 @@ using MySqlConnector;
 sealed record ProfileSettings(string DisplayName = "", string Bio = "", string? AvatarVersion = null);
 sealed record NotificationSettings(bool Direct = true, bool Groups = true, bool Channels = true, bool Preview = true, bool Sound = false);
 sealed record ArchiveSettings(bool Keep = false);
-sealed record PrivacySettings(bool GroupInvites = true);
+sealed record PrivacySettings(bool GroupInvites = true, bool ShareBio = false);
 sealed record ChatFolder(string Name, string Kind, string[]? Include = null, string[]? Exclude = null);
 sealed record PasswordChange(string Current, string NewPassword);
 sealed record ChatDevice(string Id, string Agent, DateTime Created, bool Current);

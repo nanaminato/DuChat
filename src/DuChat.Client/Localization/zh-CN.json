@@ -415,5 +415,19 @@
   "GlobalSearch": "全局搜索",
   "ContactHint": "输入完整的 @用户名，即可找到同一服务器上的人。",
   "NoPeople": "没有找到用户",
-  "NoResults": "未找到搜索结果"
+  "NoResults": "未找到搜索结果",
+  "UserInfo": "个人信息",
+  "GroupInfo": "群组信息",
+  "ChannelInfo": "频道信息",
+  "MemberCount": "人",
+  "Copied": "已复制",
+  "Contact": "联系人",
+  "Handle": "用户名",
+  "ShareBio": "向联系人展示个人简介",
+  "CommonGroups": "共同群组",
+  "CancelRequest": "撤回好友申请",
+  "RemoveContact": "删除联系人",
+  "KeepHistory": "双方将解除好友关系，聊天记录会保留。",
+  "PinnedMessage": "置顶消息",
+  "ViewAvatar": "查看头像"
 }

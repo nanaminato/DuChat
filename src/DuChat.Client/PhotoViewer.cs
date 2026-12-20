@@ -106,9 +106,19 @@ public sealed partial class MainPage
         e.Handled = true;
     }
 
-    private async Task LoadPhoto()
+    private Task PreviewAvatar(string username)
     {
-        var msg = photos[photoIndex];
+        StopAudio();
+        photos.Clear();
+        photoIndex = 0;
+        Shell.IsHitTestVisible = Overlay.IsHitTestVisible = false;
+        Viewer.Visibility = Visibility.Visible;
+        return LoadPhoto(username);
+    }
+
+    private async Task LoadPhoto(string? avatar = null)
+    {
+        var msg = avatar == null ? photos[photoIndex] : null;
         var source = api;
         Viewer.Children.Clear();
         magnification = 1;
@@ -130,11 +140,16 @@ public sealed partial class MainPage
         body.Children.Add(viewport);
         body.Children.Add(spinner);
         var close = Icon("\uE711", T("Close"), () => { HidePhotos(); return Task.CompletedTask; }, "FFFFFF");
-        var name = Label(msg["attachment"].Str("name"), 14, "FFFFFF", true);
-        var title = Stack(1, name, Label($"{photoIndex + 1} / {photos.Count}    {msg.Stamp()}", 12, "BBC5D0"));
-        var top = Row(1, close, title,
-            Icon("\uE8BD", T("GoMessage"), () => { HidePhotos(); return OpenResult(msg.Str("roomId"), msg.Seq()); }, "FFFFFF"),
-            Icon("\uE896", T("Download"), () => Download(msg), "FFFFFF"));
+        Grid top;
+        if (msg != null)
+        {
+            var name = Label(msg["attachment"].Str("name"), 14, "FFFFFF", true);
+            var title = Stack(1, name, Label($"{photoIndex + 1} / {photos.Count}    {msg.Stamp()}", 12, "BBC5D0"));
+            top = Row(1, close, title,
+                Icon("\uE8BD", T("GoMessage"), () => { HidePhotos(); return OpenResult(msg.Str("roomId"), msg.Seq()); }, "FFFFFF"),
+                Icon("\uE896", T("Download"), () => Download(msg), "FFFFFF"));
+        }
+        else top = Row(1, close, Label("@" + avatar, 15, "FFFFFF", true));
         top.Margin = new(5, 6, 8, 6);
         top.ColumnSpacing = 6;
         var controls = Across(10);
@@ -144,11 +159,11 @@ public sealed partial class MainPage
         var nextPhoto = Icon("\uE76C", T("PhotoNext"), () => StepPhoto(1), "FFFFFF");
         previousPhoto.IsEnabled = photoIndex > 0;
         nextPhoto.IsEnabled = photoIndex < photos.Count - 1;
-        controls.Children.Add(previousPhoto);
+        if (msg != null) controls.Children.Add(previousPhoto);
         controls.Children.Add(Icon("\uE71F", T("ZoomOut"), () => ZoomPhoto(magnification - 1), "FFFFFF"));
         controls.Children.Add(Icon("\uE72C", T("ResetZoom"), () => ZoomPhoto(1), "FFFFFF"));
         controls.Children.Add(Icon("\uE8A3", T("ZoomIn"), () => ZoomPhoto(magnification + 1), "FFFFFF"));
-        controls.Children.Add(nextPhoto);
+        if (msg != null) controls.Children.Add(nextPhoto);
         var footer = Stack(2);
         var caption = Label(msg.Str("text"), 14, "FFFFFF", wrap: true);
         caption.MaxLines = 3;
@@ -160,7 +175,7 @@ public sealed partial class MainPage
         close.Focus(FocusState.Programmatic);
         try
         {
-            var bytes = await source.Bytes(MessagePath(msg) + "/attachment");
+            var bytes = await source.Bytes(msg == null ? "avatars/" + Escape(avatar!) : MessagePath(msg) + "/attachment");
             if (source != api || photo != image) return;
             using var data = SkiaSharp.SKData.CreateCopy(bytes);
             using var decoder = SkiaSharp.SKCodec.Create(data);

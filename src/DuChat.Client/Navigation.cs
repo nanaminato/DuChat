@@ -59,6 +59,7 @@ public sealed partial class MainPage
         inlineHits = null;
         emojiPanel = null;
         dismissedContacts.Clear();
+        inspectorBack = null;
         Inspector.Children.Clear();
         Inspector.Visibility = Visibility.Collapsed;
         archive = false;
@@ -129,7 +130,7 @@ public sealed partial class MainPage
     private bool CancelNavigation()
     {
         if (searchRoom != "" || globalSearch) { EndSearch(); return true; }
-        if (chosen.Count > 0) { EndSelection(); return true; }
+        if (Selecting) { EndSelection(); return true; }
         if (emojiPanel?.Visibility == Visibility.Visible) { emojiPanel.Visibility = Visibility.Collapsed; return true; }
         if (reply > 0 || editing > 0 || attachment != null)
         {
@@ -138,7 +139,12 @@ public sealed partial class MainPage
             Composer();
             return true;
         }
-        if (Inspector.Visibility == Visibility.Visible) { HideInspector(); return true; }
+        if (Inspector.Visibility == Visibility.Visible)
+        {
+            if (inspectorBack != null) _ = Run(inspectorBack);
+            else HideInspector();
+            return true;
+        }
         if (ResumeResults()) return true;
         if (filter.Length > 0 && (Wide || selected.Length == 0)) { search.Text = ""; return true; }
         return false;
@@ -180,8 +186,11 @@ public sealed partial class MainPage
     private JsonObject? ActiveFolder() => folder == "*" ? Obj(("kind", "unread"))
         : settings["folders"].Rows().FirstOrDefault(f => f.Str("name") == folder);
 
+    private Func<Task>? inspectorBack;
+
     private void HideInspector()
     {
+        inspectorBack = null;
         Inspector.Children.Clear();
         Inspector.Visibility = Visibility.Collapsed;
         if (Room != null) DrawMessages();
@@ -190,10 +199,11 @@ public sealed partial class MainPage
     // Side panels leave the active timeline and unsent draft mounted.
     private StackPanel Panel(string title, Func<Task>? back = null)
     {
-        if (UiWidth < 1020 || Room == null) return Show(title, back: back, dense: true);
+        if (UiWidth < 1020 || Room == null) return Show(title, back: back ?? (Wide ? null : Close), dense: true);
         _ = Close();
         bool redraw = Inspector.Visibility != Visibility.Visible;
         Inspector.Visibility = Visibility.Visible;
+        inspectorBack = back;
         Inspector.Children.Clear();
         var caption = Label(title, 16, Ink, true);
         var close = Icon("\uE711", T("Close"), () => { HideInspector(); return Task.CompletedTask; });

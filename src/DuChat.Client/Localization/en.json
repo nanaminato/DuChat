@@ -415,5 +415,19 @@
   "GlobalSearch": "Global search",
   "ContactHint": "Enter a full @username to find someone on this server.",
   "NoPeople": "No users found",
-  "NoResults": "No results found"
+  "NoResults": "No results found",
+  "UserInfo": "User info",
+  "GroupInfo": "Group info",
+  "ChannelInfo": "Channel info",
+  "MemberCount": "members",
+  "Copied": "Copied",
+  "Contact": "Contact",
+  "Handle": "Username",
+  "ShareBio": "Show my bio to contacts",
+  "CommonGroups": "Groups in common",
+  "CancelRequest": "Cancel contact request",
+  "RemoveContact": "Delete contact",
+  "KeepHistory": "You will be removed from each other's contacts. Chat history will be kept.",
+  "PinnedMessage": "Pinned message",
+  "ViewAvatar": "View profile photo"
 }

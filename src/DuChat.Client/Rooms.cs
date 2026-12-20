@@ -260,8 +260,8 @@ public sealed partial class MainPage
         avatar.HorizontalAlignment = HorizontalAlignment.Left;
         avatar.Margin = new(0, 0, 0, 11);
         var profile = Stack(1, avatar, Label(AccountName, 14, Ink, true), Label("@" + user, 13, Link));
-        var rows = Stack(0, Tap(profile, Profile, 23, 15, radius: 0), Divider(),
-            MenuItem("\uE77B", T("MyProfile"), Profile), Divider(),
+        var rows = Stack(0, Tap(profile, MyProfile, 23, 15, radius: 0), Divider(),
+            MenuItem("\uE77B", T("MyProfile"), MyProfile), Divider(),
             MenuItem("\uE716", T("NewGroup"), () => NewSpace("group")),
             MenuItem("\uE789", T("NewChannel"), () => NewSpace("channel")),
             MenuItem("\uE8FA", T("Contacts"), Contacts, friends.Rows().Count(f => f.Str("state") == "incoming") is > 0 and var n ? n.ToString() : ""),

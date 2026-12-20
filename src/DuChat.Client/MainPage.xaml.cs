@@ -10,7 +10,7 @@ public sealed partial class MainPage : Page
     private JsonNode rooms = new JsonArray(), settings = Obj(), friends = new JsonArray();
     private JsonObject prefs = Obj();
     private JsonObject? Room => rooms.Rows().FirstOrDefault(r => r.Id() == selected);
-    private bool messageLibrary, chatActions, dialogTools, peopleSearch;
+    private bool messageLibrary, chatActions, dialogTools, peopleSearch, roomInfo;
     private bool Wide => UiWidth >= 760;
     private readonly DispatcherTimer pulse = new() { Interval = TimeSpan.FromSeconds(12) };
     private DateTime last = DateTime.MinValue;
@@ -220,6 +220,7 @@ public sealed partial class MainPage : Page
         chatActions = me.Flag("chatActions");
         dialogTools = me.Flag("dialogTools");
         peopleSearch = me.Flag("peopleSearch");
+        roomInfo = me.Flag("roomInfo");
         user = me.Str("name");
         api.BindAccount(me.Id());
         scope = Device.Scope(api.Origin + "/" + (me.Id() == "" ? user : me.Id()));
@@ -384,7 +385,12 @@ public sealed partial class MainPage : Page
 #if !__WASM__
         if (personal != null) { DrawPersonal(); return; }
 #endif
-        if (UiWidth < 1020) Inspector.Visibility = Visibility.Collapsed;
+        if (UiWidth < 1020 && Inspector.Visibility == Visibility.Visible)
+        {
+            Inspector.Children.Clear();
+            Inspector.Visibility = Visibility.Collapsed;
+            inspectorBack = null;
+        }
         RailGrip.Visibility = Wide && signedIn ? Visibility.Visible : Visibility.Collapsed;
         bool showRail = selected == "" || searchRoom != "" || globalSearch;
         Sidebar.Width = new(Wide ? RailWidth : showRail ? UiWidth : 0);

@@ -6,7 +6,16 @@ public sealed partial class MainPage
 {
     private readonly HashSet<long> chosen = [];
     private readonly Dictionary<(string target, long seq), Guid> forwardIds = [];
-    private bool forwarding;
+    private bool forwarding, selecting;
+    private bool Selecting => selecting || chosen.Count > 0;
+
+    private async Task BeginSelection()
+    {
+        await Close();
+        selecting = true;
+        DrawHeader();
+        DrawMessages();
+    }
 
     private Task SelectMessage(JsonObject message)
     {
@@ -20,6 +29,7 @@ public sealed partial class MainPage
 
     private void EndSelection()
     {
+        selecting = false;
         chosen.Clear();
         forwardIds.Clear();
         DrawHeader();
@@ -42,6 +52,14 @@ public sealed partial class MainPage
             string room = Destination;
             string id = SavedRoom?.Id() ?? (await origin.Call("saved", Obj())).Id();
             if (origin == api && Destination == room && chosen.Count != 0) await ForwardSelection(id);
+        }
+        if (chosen.Count == 0)
+        {
+            var start = Row(1, Icon("\uE711", T("Cancel"), () => { EndSelection(); return Task.CompletedTask; }),
+                Label(T("SelectMessage"), 14, Link, true));
+            start.Margin = new(6, 7, 6, 7);
+            header.Children.Add(start);
+            return;
         }
         var bookmark = Icon("\uE734", T("QuickSave"), SaveSelection, Link);
         if (Room.Str("type") == "saved") bookmark.Visibility = Visibility.Collapsed;
@@ -85,7 +103,7 @@ public sealed partial class MainPage
             forwarding = false;
             if (origin == api && source == Destination && Room != null)
             {
-                if (chosen.Count == 0) forwardIds.Clear();
+                if (chosen.Count == 0) { selecting = false; forwardIds.Clear(); }
                 DrawHeader();
                 DrawMessages();
             }

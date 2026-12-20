@@ -77,10 +77,12 @@ public sealed partial class MainPage
         return Task.CompletedTask;
     }
 
-    private async Task AccountCode()
+    private Task AccountCode() => HandleCode(user, Settings);
+
+    private async Task HandleCode(string username, Func<Task> back)
     {
-        var panel = Show(T("ProfileQR"), back: Settings);
-        string handle = "@" + user;
+        var panel = Show(T("ProfileQR"), back: back);
+        string handle = "@" + username;
         using var matrix = QRCoder.QRCodeGenerator.GenerateQrCode(handle, QRCoder.QRCodeGenerator.ECCLevel.M);
         using var qr = new QRCoder.PngByteQRCode(matrix);
         using var stream = new MemoryStream(qr.GetGraphic(10));
@@ -96,7 +98,7 @@ public sealed partial class MainPage
             var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
             data.SetText(handle);
             Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
-            return Settings();
+            return back();
         }));
     }
 
@@ -206,15 +208,17 @@ public sealed partial class MainPage
         await Drain();
     }
 
-    private Task Profile()
+    private Task Profile() => EditProfile(Settings);
+
+    private Task EditProfile(Func<Task> back)
     {
         var p = settings["profile"];
-        var box = SettingsPage(T("MyAccount"), Settings);
+        var box = SettingsPage(T("MyAccount"), back);
         var name = Input(T("DisplayName"), p.Str("displayName"), 60);
         var bio = Input(T("Bio"), p.Str("bio"), 240);
         bio.TextWrapping = TextWrapping.Wrap;
         var hero = Row(1, AccountAvatar(68), Stack(3, Label(AccountName, 17, Ink, true), Label("@" + user, 14, Link)),
-            Icon("\uED14", T("ProfileQR"), AccountCode, Link));
+            Icon("\uED14", T("ProfileQR"), () => HandleCode(user, () => EditProfile(back)), Link));
         hero.ColumnSpacing = 16;
         hero.Margin = new(21, 14, 15, 13);
         box.Children.Add(hero);
@@ -224,14 +228,19 @@ public sealed partial class MainPage
             if (await Pick(true) is not { } file) return;
             await api.Upload(file.Name, file.Data);
             await Refresh(true);
-            await Profile();
+            await EditProfile(back);
         }, "JPEG / PNG / WebP · 1 MiB"));
         if (p.Str("avatarVersion") != "") box.Children.Add(Option("\uE74D", T("ClearAvatar"), () => Change("settings/avatar/remove", Obj())));
         box.Children.Add(Divider(7));
         GroupLabel(box, T("EditProfile"));
         FormField(box, name);
         FormField(box, bio);
-        FormField(box, Primary(T("Save"), () => Change("settings/profile", Obj(("displayName", name.Text), ("bio", bio.Text)))));
+        FormField(box, Primary(T("Save"), async () =>
+        {
+            var source = api;
+            await Change("settings/profile", Obj(("displayName", name.Text), ("bio", bio.Text)));
+            if (source == api && signedIn) await back();
+        }));
         box.Children.Add(Divider(7));
         GroupLabel(box, T("LoginName"));
         var account = Input(T("Username"), user, 32);
@@ -241,14 +250,23 @@ public sealed partial class MainPage
         return Task.CompletedTask;
     }
 
-    private Task Privacy()
+    private Task Privacy() => PrivacyPage(Settings);
+
+    private Task PrivacyPage(Func<Task> back)
     {
-        var box = SettingsPage(T("PrivacyAndSecurity"), Settings);
+        var box = SettingsPage(T("PrivacyAndSecurity"), back);
         GroupLabel(box, T("PrivacyAndSecurity"));
         box.Children.Add(MenuItem("\uE8D0", T("BlockedAccounts"), Blocks));
         box.Children.Add(MenuItem("\uE72E", T("ChangePassword"), PasswordSettings));
         box.Children.Add(MenuItem("\uE772", T("Devices"), () => Sessions(Privacy)));
         box.Children.Add(Divider(7));
+        if (roomInfo)
+        {
+            GroupLabel(box, T("MyProfile"));
+            SwitchRow(box, T("ShareBio"), settings["privacy"].Flag("shareBio"),
+                value => SetAccountOption("privacy", "shareBio", value));
+            box.Children.Add(Divider(7));
+        }
         GroupLabel(box, T("Group"));
         SwitchRow(box, T("AllowGroupInvites"), settings["privacy"].Flag("groupInvites"),
             value => SetAccountOption("privacy", "groupInvites", value));

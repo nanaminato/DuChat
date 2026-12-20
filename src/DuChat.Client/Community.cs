@@ -6,35 +6,23 @@ public sealed partial class MainPage
     private async Task Details(JsonObject room)
     {
         var id = room.Id();
-        var box = selected == id ? Panel(T("Details")) : Show(T("Details"), dense: true);
-        var profile = Row(1, Avatar(room, 68), Stack(3, Label(Title(room), 16, Ink, true, true), Label(Kind(room), 13, Soft)));
-        profile.ColumnSpacing = 15;
-        profile.Margin = new(18, 18, 18, 12);
-        box.Children.Add(profile);
-        box.Children.Add(Divider(7));
-        box.Children.Add(MenuItem("\uE721", T("SearchMessages"), () => Search(id)));
-        if (messageLibrary && selected == id)
+        var box = selected == id ? Panel(InfoTitle(room)) : Show(InfoTitle(room), dense: true);
+        var source = api;
+        var identity = Stack(0);
+        box.Children.Add(identity);
+        DrawIdentity(identity, room, null);
+        JsonNode? info = roomInfo ? await source.Call($"rooms/{id}/info") : null;
+        if (!signedIn || source != api) return;
+        if (info != null)
         {
-            if (room.Str("type") == "saved")
-                box.Children.Add(MenuItem("\uE8B7", T("ByChat"), () => SavedSources(room)));
-            else if (SavedRoom is { } saved)
-                box.Children.Add(MenuItem("\uE734", T("SavedFromChat"), () => Library(saved, "saved", Title(room), id)));
-            box.Children.Add(MenuItem("\uE91B", T("SharedPhotos"), () => Library(room, "media", T("SharedPhotos"))));
-            box.Children.Add(MenuItem("\uE8A5", T("SharedFiles"), () => Library(room, "files", T("SharedFiles"))));
-            if (dialogTools) box.Children.Add(MenuItem("\uE720", T("VoiceNote"), () => Library(room, "voice", T("VoiceNote"))));
-            box.Children.Add(MenuItem("\uE71B", T("SharedLinks"), () => Library(room, "links", T("SharedLinks"))));
+            if (info.Flag("blocked") && dismissedContacts.Add(id) && selected == id) DrawHeader();
+            DrawIdentity(identity, room, info);
         }
-        if (room.Str("type") == "saved") return;
-        box.Children.Add(Divider(7));
-        RoomPreferences(box, room);
-        box.Children.Add(Divider(7));
+        AddSharedItems(box, room, info);
         switch (room.Str("type"))
         {
             case "direct":
-                var name = room.Str("avatarName");
-                if (!friends.Rows().Any(f => f.Str("username") == name))
-                    box.Children.Add(MenuItem("\uE8FA", T("AddContact"), () => Change("friends", Obj(("username", name)))));
-                box.Children.Add(MenuItem("\uE8D0", T("BlockUser"), () => Block(name, true), danger: true));
+                ContactActions(box, room, info);
                 break;
             case "topic":
                 box.Children.Add(Option("\uE716", T("ParentGroup"), () => Open(room.Str("parentId"))));
@@ -70,7 +58,7 @@ public sealed partial class MainPage
 
     private async Task Members(JsonObject room)
     {
-        var box = Show(T("GroupMembers"));
+        var box = Show(T("GroupMembers"), back: () => Details(room));
         string path = "rooms/" + room.Id() + "/";
         bool owner = room.Flag("canManage") && room.Str("type") == "group";
         async Task Update(string name, string operation)
@@ -101,7 +89,7 @@ public sealed partial class MainPage
             if (m.Flag("silenced")) role += "  " + T("Muted");
             box.Children.Add(Option("\uE77B", m.Str("displayName") + "  " + role, () =>
             {
-                var panel = Show("@" + who);
+                var panel = Show("@" + who, back: () => Members(room));
                 if (user != who) panel.Children.Add(Option("\uE8BD", T("DirectMessage"), () => Direct(who)));
                 void Action(string operation, string title, bool critical = false) =>
                     panel.Children.Add(Option("\uE8D7", title, () => critical ? Ask(title + " @" + who + "?", () => Update(who, operation)) : Update(who, operation), danger: critical));

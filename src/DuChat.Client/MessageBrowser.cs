@@ -186,9 +186,32 @@ public sealed partial class MainPage
         if (hits.Rows().Count() == 50) panel.Children.Add(MenuItem("\uE70D", T("NextPage"), () => page(offset + 50)));
     }
 
+    private static readonly (string Key, string Glyph, string Label)[] MediaKinds =
+    [
+        ("media", "\uE91B", "SharedPhotos"), ("files", "\uE8A5", "SharedFiles"),
+        ("links", "\uE71B", "SharedLinks"), ("voice", "\uE720", "VoiceNote")
+    ];
+
     private Task Library(JsonObject room, string kind, string title, string origin = "", int offset = 0)
     {
         var box = Panel(title, kind == "saved" ? () => SavedSources(room) : () => Details(room));
+        if (kind != "saved")
+        {
+            var strip = new Grid();
+            foreach (var (key, symbol, label) in MediaKinds)
+            {
+                if (key == "voice" && !dialogTools) continue;
+                var tab = Icon(symbol, T(label), () => Library(room, key, T(label)), kind == key ? Link : Soft, size: 44);
+                tab.HorizontalAlignment = HorizontalAlignment.Center;
+                var line = new Grid { Height = 3, Background = Paint(kind == key ? Accent : "00000000") };
+                var item = Stack(0, tab, line);
+                strip.ColumnDefinitions.Add(new ColumnDefinition());
+                Grid.SetColumn(item, strip.Children.Count);
+                strip.Children.Add(item);
+            }
+            strip.Margin = new(4, 0, 4, 7);
+            box.Children.Add(strip);
+        }
         return Results(box, room.Id(), "", offset, n => Library(room, kind, title, origin, n), kind, origin);
     }
 

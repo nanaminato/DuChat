@@ -120,7 +120,7 @@ public sealed partial class MainPage
 
     private FrameworkElement HoverTools(Button bubble, JsonObject message, bool own)
     {
-        if (!Wide || chosen.Count > 0 || message.Flag("deleted")) return bubble;
+        if (!Wide || Selecting || message.Flag("deleted")) return bubble;
         var tools = Across(2);
         if (CanSend && !prefs.Flag("hideReply"))
             tools.Children.Add(Icon("\uE97A", T("Reply"), () => Quote(message, false), Link, Paper, 31));

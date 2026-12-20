@@ -415,5 +415,19 @@
   "GlobalSearch": "グローバル検索",
   "ContactHint": "完全な @ユーザー名で同じサーバーのユーザーを検索できます。",
   "NoPeople": "ユーザーが見つかりません",
-  "NoResults": "検索結果がありません"
+  "NoResults": "検索結果がありません",
+  "UserInfo": "ユーザー情報",
+  "GroupInfo": "グループ情報",
+  "ChannelInfo": "チャンネル情報",
+  "MemberCount": "人",
+  "Copied": "コピーしました",
+  "Contact": "連絡先",
+  "Handle": "ユーザー名",
+  "ShareBio": "連絡先に自己紹介を公開",
+  "CommonGroups": "共通のグループ",
+  "CancelRequest": "リクエストを取り消す",
+  "RemoveContact": "連絡先を削除",
+  "KeepHistory": "お互いの連絡先から削除されます。チャット履歴は残ります。",
+  "PinnedMessage": "固定されたメッセージ",
+  "ViewAvatar": "プロフィール写真を見る"
 }

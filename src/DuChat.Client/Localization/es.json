@@ -415,5 +415,19 @@
   "GlobalSearch": "Búsqueda global",
   "ContactHint": "Escribe el @usuario completo para buscar a alguien en este servidor.",
   "NoPeople": "No se encontraron usuarios",
-  "NoResults": "No se encontraron resultados"
+  "NoResults": "No se encontraron resultados",
+  "UserInfo": "Información del usuario",
+  "GroupInfo": "Información del grupo",
+  "ChannelInfo": "Información del canal",
+  "MemberCount": "miembros",
+  "Copied": "Copiado",
+  "Contact": "Contacto",
+  "Handle": "Nombre de usuario",
+  "ShareBio": "Mostrar mi biografía a contactos",
+  "CommonGroups": "Grupos en común",
+  "CancelRequest": "Cancelar solicitud",
+  "RemoveContact": "Eliminar contacto",
+  "KeepHistory": "Se eliminará el contacto para ambas partes. Se conservará el historial del chat.",
+  "PinnedMessage": "Mensaje fijado",
+  "ViewAvatar": "Ver foto de perfil"
 }

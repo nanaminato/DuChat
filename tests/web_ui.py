@@ -68,6 +68,14 @@ def main():
         assert next(r for r in preview("/rooms") if r["id"] == dialog)["read"] == 4
         subprocess.run(["node", str(ROOT / "tests/settings_ui.cjs")], check=True, cwd=ROOT,
                        env=dict(os.environ, TEST_URL=url, TEST_PASSWORD=password))
+        other("/settings/profile", dict(displayName="Hana", bio="Hiking"))
+        other("/settings/privacy", dict(groupInvites=True, shareBio=True))
+        other("/settings/avatar", upload, mime="multipart/form-data; boundary=test")
+        other(history, message("https://example.org/hike"))
+        subprocess.run(["node", str(ROOT / "tests/profile_ui.cjs")], check=True, cwd=ROOT,
+                       env=dict(os.environ, TEST_URL=url, TEST_PASSWORD=password, TEST_ROOM=dialog))
+        assert not next(r for r in preview("/rooms") if r["id"] == dialog)["muted"]
+        print("PASS profile photo, media counts, notification switch, tabs and mobile groups in common")
         visitor = client(url)
         visitor("/register", dict(name="visitor", password=password, invite=invite), 204)
         visitor("/login", dict(name="visitor", password=password))
