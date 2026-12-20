@@ -14,7 +14,9 @@ namespace DuChat.Client.Droid;
     WindowSoftInputMode = SoftInput.AdjustNothing | SoftInput.StateHidden,
     Exported = true
 )]
-public class MainActivity : Uno.UI.Runtime.Android.ApplicationActivity
+[IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable],
+    DataScheme = "duchat", DataHost = "pair")]
+public partial class MainActivity : Uno.UI.Runtime.Android.ApplicationActivity
 {
     public static MainActivity? Foreground { get; private set; }
 
@@ -49,6 +51,8 @@ public class MainActivity : Uno.UI.Runtime.Android.ApplicationActivity
     protected override void OnNewIntent(Intent? intent)
     {
         base.OnNewIntent(intent);
+        ReceiveInvitation(intent);
+        if (Invitation != null) App.Page?.ReceiveInvitation();
         if (intent?.GetStringExtra("target") is string target)
         {
             Device.Target = target;
@@ -74,6 +78,7 @@ public class MainActivity : Uno.UI.Runtime.Android.ApplicationActivity
         global::AndroidX.Core.SplashScreen.SplashScreen.InstallSplashScreen(this);
 
         Foreground = this;
+        ReceiveInvitation(Intent);
         Device.Target = Intent?.GetStringExtra("target") ?? "";
         base.OnCreate(savedInstanceState);
         if (OperatingSystem.IsAndroidVersionAtLeast(33))

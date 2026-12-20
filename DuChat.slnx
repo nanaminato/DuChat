@@ -1,4 +1,6 @@
 <Solution>
   <Project Path="src/DuChat.Server/DuChat.Server.csproj" />
   <Project Path="src/DuChat.Client/DuChat.Client.csproj" />
+  <Project Path="src/DuChat.Personal/DuChat.Personal.csproj" />
+  <Project Path="tests/DuChat.Personal.Tests/DuChat.Personal.Tests.csproj" />
 </Solution>

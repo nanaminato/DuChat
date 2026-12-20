@@ -21,6 +21,10 @@
     <EmbeddedResource Include="Localization/*.json" WithCulture="false" LogicalName="DuChat.Localization.%(Filename).json" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" />
   </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' != 'net11.0-browserwasm'">
+    <Compile Include="../DuChat.Personal/*.cs" Link="Personal/%(Filename)%(Extension)" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
+  </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-desktop'">
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
@@ -28,4 +32,10 @@
     <PackageReference Include="Xamarin.Firebase.Messaging" Version="126.0.2" />
     <GoogleServicesJson Include="google-services.json" Condition="Exists('google-services.json')" />
   </ItemGroup>
+  <Target Name="ExcludePersonalDebugSymbols" AfterTargets="ComputeFilesToPublish"
+          Condition="'$(TargetFramework)' == 'net11.0-desktop' and '$(DuChatCompact)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 </Project>

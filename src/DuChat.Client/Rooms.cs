@@ -136,6 +136,9 @@ public sealed partial class MainPage
             Stack(3, Label(name, 18, Ink, true), Label("@" + user, 14, Soft)));
         intro.ColumnSpacing = 14;
         box.Children.Add(Tap(intro, Profile));
+#if !__WASM__
+        box.Children.Add(Option("\uE772", T("PersonalMode"), StartPersonal, T("NoServer")));
+#endif
         box.Children.Add(Option("\uE710", T("NewChat"), NewChat));
         box.Children.Add(Option("\uE716", T("Contacts"), Contacts));
         box.Children.Add(Option("\uE789", T("BrowseChannels"), Channels));

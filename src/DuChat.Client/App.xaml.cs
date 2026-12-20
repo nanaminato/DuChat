@@ -25,6 +25,13 @@ public partial class App : Application
         Host.Content = Page = new MainPage();
         Host.Activated += (_, e) => Page.Active = e.WindowActivationState != WindowActivationState.Deactivated;
         Host.VisibilityChanged += (_, e) => Page.Active = e.Visible;
+#if !__WASM__ && !__ANDROID__
+        Host.Closed += async (_, _) =>
+        {
+            try { await Page.StopPersonal(); }
+            catch (Exception error) { System.Diagnostics.Debug.WriteLine(error); }
+        };
+#endif
         Host.Activate();
         Host.SetWindowIcon();
     }

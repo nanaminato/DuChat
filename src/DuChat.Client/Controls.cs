@@ -66,6 +66,18 @@ public sealed partial class MainPage
     {
         var b = Tap(Glyph(glyph, color), action, 0, 0, bg ?? "00000000", size / 2);
         b.Width = b.Height = size;
+        if (OperatingSystem.IsWindows())
+        {
+            // Uno can position the system focus ring before the header has been arranged.
+            // Draw it on the button so it follows layout without moving the glyph.
+            b.UseSystemFocusVisuals = false;
+            b.BorderThickness = new(2);
+            b.BorderBrush = Paint("00000000");
+            b.GotFocus += (_, _) => b.BorderBrush = Paint(b.FocusState == FocusState.Keyboard
+                ? bg == null ? Link : "FFFFFF"
+                : "00000000");
+            b.LostFocus += (_, _) => b.BorderBrush = Paint("00000000");
+        }
         b.HorizontalContentAlignment = HorizontalAlignment.Center;
         b.VerticalAlignment = VerticalAlignment.Center;
         ToolTipService.SetToolTip(b, hint);
@@ -95,6 +107,9 @@ public sealed partial class MainPage
     }
     private StackPanel Show(string title, bool left = false)
     {
+#if !__WASM__
+        discoveryList = null;
+#endif
         choosingLanguage = renderingAppearance = false;
         Sheet.Children.Clear();
         Sheet.Width = Math.Min(Math.Max(ActualWidth, 280), left ? 340 : 440);
@@ -111,6 +126,9 @@ public sealed partial class MainPage
     private Task Close()
     {
         choosingLanguage = renderingAppearance = false;
+#if !__WASM__
+        discoveryList = null;
+#endif
         Overlay.Visibility = Visibility.Collapsed;
         Sheet.Children.Clear();
         return Task.CompletedTask;

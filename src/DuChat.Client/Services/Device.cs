@@ -48,8 +48,13 @@ internal static partial class Device
     [JSImport("push","duchat")] internal static partial Task<string> Push(string key);
 #else
     private static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DuChat", "v1");
+    public static FileStream LockPersonal()
+    {
+        Directory.CreateDirectory(Root);
+        return new FileStream(Path.Combine(Root, "personal.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+    }
     private static readonly SemaphoreSlim mutex = new(1, 1);
-    public static async Task<string> Read(string key)
+    public static async Task<string> Read(string key, bool strict = false)
     {
         await mutex.WaitAsync();
         try
@@ -57,7 +62,7 @@ internal static partial class Device
             var path = Path.Combine(Root, Scope(key));
             return File.Exists(path) ? Encoding.UTF8.GetString(Crypt(await File.ReadAllBytesAsync(path), false)) : "";
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { return ""; }
+        catch (Exception ex) when (!strict && ex is not OutOfMemoryException) { return ""; }
         finally { mutex.Release(); }
     }
     public static async Task Save(string key, string value)

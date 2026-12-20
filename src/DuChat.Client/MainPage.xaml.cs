@@ -60,15 +60,33 @@ public sealed partial class MainPage : Page
             await Device.Initialize();
             prefs = Parse(await Device.Read("preferences"));
             ApplyTheme();
-            JsonObject session = Parse(await Device.Read("session"));
-            api = new ChatApi(ChatApi.ParseServer(Server), session.Str("server") == ChatApi.ParseServer(Server).ToString() ? session.Str("cookie") : "");
-            if (OperatingSystem.IsBrowser() || api.Session != "")
+#if !__WASM__
+            if (await Device.Read("personal-mode") == "1")
             {
-                try { await Enter(); }
-                catch (RequestError ex) when (ex.Status == 401) { await Reset(); }
+                await StartPersonal();
+                if (personal != null) return;
             }
+#endif
+            await ResumeStandard();
         });
+#if !__WASM__
+        if (personal != null) return;
+#endif
         if (!signedIn) Login();
+#if __ANDROID__
+        ReceiveInvitation();
+#endif
+    }
+
+    private async Task ResumeStandard()
+    {
+        JsonObject session = Parse(await Device.Read("session"));
+        api = new ChatApi(ChatApi.ParseServer(Server), session.Str("server") == ChatApi.ParseServer(Server).ToString() ? session.Str("cookie") : "");
+        if (OperatingSystem.IsBrowser() || api.Session != "")
+        {
+            try { await Enter(); }
+            catch (RequestError ex) when (ex.Status == 401) { await Reset(); }
+        }
     }
     // Persist the last 50 messages in each of the 24 most recently visited native chats.
     private JsonObject snapshots = Obj();
@@ -95,7 +113,9 @@ public sealed partial class MainPage : Page
         SelectLanguage(prefs);
         RequestedTheme = prefs.Str("mode") switch
         {
-            "dark" => ElementTheme.Dark, "light" => ElementTheme.Light, _ => ElementTheme.Default
+            "dark" => ElementTheme.Dark,
+            "light" => ElementTheme.Light,
+            _ => ElementTheme.Default
         };
         Configure(prefs, RequestedTheme == ElementTheme.Dark ||
             (RequestedTheme == ElementTheme.Default && ActualTheme == ElementTheme.Dark));
@@ -106,6 +126,9 @@ public sealed partial class MainPage : Page
         Rail.BorderBrush = Paint(Line);
         Conversation.Background = Paint(Wall);
         DrawWallpaper();
+#if !__WASM__
+        if (personal != null) { DrawPersonal(); return; }
+#endif
         if (!signedIn) return;
         var draft = input?.Text;
         double? offset = Room != null && history != null && history.ScrollableHeight - history.VerticalOffset > 70
@@ -168,6 +191,9 @@ public sealed partial class MainPage : Page
         var options = Row(0, Tap(Across(8, Glyph("\uE774", Link, 16), Label(LanguageName, 14, Link)), ChooseLanguage),
             Tap(Across(8, Glyph("\uE790", Link, 16), Label(T("Theme"), 14, Link)), Appearance));
         body.Children.Add(options);
+#if !__WASM__
+        body.Children.Add(Option("\uE772", T("PersonalMode"), StartPersonal, T("NoServer")));
+#endif
         var card = Box(body, Paper, 26, 28, 32);
         card.MaxWidth = 396;
         card.Margin = new(14, 24, 14, 24);
@@ -330,6 +356,9 @@ public sealed partial class MainPage : Page
     }
     private void Layout()
     {
+#if !__WASM__
+        if (personal != null) { DrawPersonal(); return; }
+#endif
         Sidebar.Width = new(Wide ? Math.Clamp(ActualWidth * .305, 305, 366) : selected == "" ? ActualWidth : 0);
         Rail.Visibility = Wide || selected == "" ? Visibility.Visible : Visibility.Collapsed;
         Conversation.Visibility = Wide || selected != "" ? Visibility.Visible : Visibility.Collapsed;
@@ -346,6 +375,14 @@ public sealed partial class MainPage : Page
     internal bool Back()
     {
         if (Overlay.Visibility == Visibility.Visible) { _ = Close(); return true; }
+#if !__WASM__
+        if (personal != null)
+        {
+            if (localPeer == "") return false;
+            SelectDevice("");
+            return true;
+        }
+#endif
         if (selected != "") { _ = Run(() => Open(threadPath != "" || jump > 0 ? selected : "")); return true; }
         if (signedIn && (filter != "" || folder != "")) { folder = filter = ""; BuildRail(); return true; }
         return false;
