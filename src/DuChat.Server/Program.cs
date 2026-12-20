@@ -158,7 +158,7 @@ api.MapPost("/login", async (Login body, PasswordHasher<Account> hash, HttpConte
     return Results.Ok(new { account.Name });
 });
 var secured = api.MapGroup("").RequireAuthorization();
-secured.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { id = Id(user), name = user.Identity!.Name, messageLibrary = true, chatActions = true }));
+secured.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { id = Id(user), name = user.Identity!.Name, messageLibrary = true, chatActions = true, dialogTools = true }));
 secured.MapPost("/logout", async (HttpContext ctx, ChatConnections sockets) =>
 {
     sockets.Abort(await store.RevokeDevices(Id(ctx.User), ChatSettingsEndpoints.Device(ctx.User)));

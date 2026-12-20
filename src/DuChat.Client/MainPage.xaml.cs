@@ -10,7 +10,7 @@ public sealed partial class MainPage : Page
     private JsonNode rooms = new JsonArray(), settings = Obj(), friends = new JsonArray();
     private JsonObject prefs = Obj();
     private JsonObject? Room => rooms.Rows().FirstOrDefault(r => r.Id() == selected);
-    private bool messageLibrary, chatActions;
+    private bool messageLibrary, chatActions, dialogTools;
     private bool Wide => UiWidth >= 760;
     private readonly DispatcherTimer pulse = new() { Interval = TimeSpan.FromSeconds(12) };
     private DateTime last = DateTime.MinValue;
@@ -21,6 +21,7 @@ public sealed partial class MainPage : Page
         set
         {
             active = value;
+            if (!active) StopTyping();
             if (value && signedIn) Signal("resume");
         }
     }
@@ -40,6 +41,7 @@ public sealed partial class MainPage : Page
             if (choosingLanguage) _ = ChooseLanguage();
             else if (renderingAppearance) _ = Appearance();
         };
+        typingTimer.Tick += (_, _) => ExpireTyping();
         EnableRailResize();
         PreviewKeyDown += NavigationKey;
         KeyDown += (_, e) => { if (e.Key == VirtualKey.Escape) e.Handled = Back(); };
@@ -61,6 +63,9 @@ public sealed partial class MainPage : Page
         await Run(async () =>
         {
             await Device.Initialize();
+#if __WASM__
+            BrowserFiles.Listen(ReceiveBrowserFile);
+#endif
             prefs = Parse(await Device.Read("preferences"));
             ApplyTheme();
 #if !__WASM__
@@ -213,6 +218,7 @@ public sealed partial class MainPage : Page
         var me = await api.Call("me");
         messageLibrary = me.Flag("messageLibrary");
         chatActions = me.Flag("chatActions");
+        dialogTools = me.Flag("dialogTools");
         user = me.Str("name");
         api.BindAccount(me.Id());
         scope = Device.Scope(api.Origin + "/" + (me.Id() == "" ? user : me.Id()));
@@ -222,6 +228,9 @@ public sealed partial class MainPage : Page
         snapshots = Parse(await Device.Read("history" + scope));
         settings = await api.Call("settings");
         rooms = await api.Call("rooms");
+        recents.Clear();
+        recents.AddRange((await Device.Read("recents" + scope)).Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Where(id => Chats.Any(r => r.Id() == id)).Distinct().Take(12));
         friends = await api.Call("friends");
         PurgeHistory();
         signedIn = true;
@@ -237,6 +246,10 @@ public sealed partial class MainPage : Page
         DrawRoom();
         var source = api;
         var ui = DispatcherQueue;
+        source.Typing += (room, name, state) => ui.TryEnqueue(() =>
+        {
+            if (api == source && signedIn) ReceiveTyping(room, name, state);
+        });
         source.Changed += kind => ui.TryEnqueue(() => { if (api == source && signedIn) Signal(kind); });
         pulse.Start();
         _ = Connect(source);
@@ -290,6 +303,7 @@ public sealed partial class MainPage : Page
         {
             await Device.Save(scope, "");
             await Device.Save("history" + scope, "");
+            await Device.Save("recents" + scope, "");
             await Device.Save("push", "");
         }
         scope = "";
@@ -369,11 +383,12 @@ public sealed partial class MainPage : Page
 #endif
         if (UiWidth < 1020) Inspector.Visibility = Visibility.Collapsed;
         RailGrip.Visibility = Wide && signedIn ? Visibility.Visible : Visibility.Collapsed;
-        bool showRail = selected == "" || searchRoom != "";
+        bool showRail = selected == "" || searchRoom != "" || globalSearch;
         Sidebar.Width = new(Wide ? RailWidth : showRail ? UiWidth : 0);
         Rail.Visibility = Wide || showRail ? Visibility.Visible : Visibility.Collapsed;
         Conversation.Visibility = Wide || !showRail ? Visibility.Visible : Visibility.Collapsed;
         ResizeSheet();
+        if (Viewer.Visibility == Visibility.Visible) FitPhoto();
         if (signedIn && (wasWide != Wide || Math.Abs(oldWidth - UiWidth) > 35))
         {
             if (wasWide != Wide) BuildRail();
@@ -386,6 +401,7 @@ public sealed partial class MainPage : Page
     private double oldWidth;
     internal bool Back()
     {
+        if (Viewer.Visibility == Visibility.Visible) { HidePhotos(); return true; }
         if (Overlay.Visibility == Visibility.Visible) { _ = Run(sheetBack ?? Close); return true; }
 #if !__WASM__
         if (personal != null)
@@ -396,7 +412,7 @@ public sealed partial class MainPage : Page
         }
 #endif
         if (signedIn && CancelNavigation()) return true;
-        if (selected != "") { _ = Run(() => Open(threadPath != "" || jump > 0 ? selected : "")); return true; }
+        if (selected != "") { _ = Run(() => Open(threadPath != "" || jump > 0 ? selected : "", latest: jump > 0)); return true; }
         if (signedIn && (archive || filter != "" || folder != "")) { archive = false; folder = filter = ""; BuildRail(); return true; }
         return false;
     }

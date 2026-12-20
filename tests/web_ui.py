@@ -1,4 +1,5 @@
 """Run the published Uno client in Chrome, using an isolated copy of the real server."""
+import base64
 import os
 import secrets
 import subprocess
@@ -43,6 +44,7 @@ def main():
         history = f"/rooms/{dialog}/messages"
         for account, content in [(other, "明天几点出发？"), (preview, "九点，在咖啡馆门口见。"), (other, "好，明天见！")]:
             account(history, message(content))
+        preview(f"/rooms/{dialog}/read", dict(sequence=3), 204)  # Stable geometry for the context menu fixture.
         subprocess.run(["node", str(ROOT / "tests/message_actions.cjs")], check=True, cwd=ROOT,
                        env=dict(os.environ, TEST_URL=url, TEST_PASSWORD=password, TEST_ROOM=dialog, TEST_SAVED=dest))
         assert other(history)[2]["reactions"] == [dict(symbol="👍", count=1, mine=False)]
@@ -52,8 +54,21 @@ def main():
         copied = preview(f"/rooms/{dest}/messages")
         assert [entry["savedSequence"] for entry in copied] == [1, 3]
         assert preview("/saved/sources") == [dict(roomId=dialog, count=2)]
+        preview(f"/rooms/{dialog}/read", dict(sequence=4), 204)
+        for i in range(54):
+            other(history, message(f"Unread {i + 1}"))
+        pixel = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        upload = (b'--test\r\nContent-Disposition: form-data; name="file"; filename="pixel.png"\r\n'
+                  b'Content-Type: image/png\r\n\r\n' + pixel + b'\r\n--test--\r\n')
+        for _ in range(2):
+            photo = other("/attachments", upload, mime="multipart/form-data; boundary=test")
+            other(history, message("", attachmentId=photo["id"]))
+        subprocess.run(["node", str(ROOT / "tests/dialog_tools.cjs")], check=True, cwd=ROOT,
+                       env=dict(os.environ, TEST_URL=url, TEST_PASSWORD=password, TEST_ROOM=dialog, TEST_SAVED=dest))
+        assert next(r for r in preview("/rooms") if r["id"] == dialog)["read"] == 4
+        print("PASS first unread page, global and mobile scoped media, photo navigation, file drop and explicit send")
         print("PASS context reactions, ordered multi-forward, saved sources, resizable sidebar")
-        print("PASS hidden saved room, menu access, mobile back, Uno login, read receipt, realtime, lost response and idempotent retry")
+        print("PASS hidden saved room, menu access, mobile back, Uno login, read receipt, typing start/stop, realtime, lost response and idempotent retry")
 
 
 if __name__ == "__main__":

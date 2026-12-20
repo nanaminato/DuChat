@@ -30,6 +30,19 @@ sealed class ChatHub(ChatStore store, ChatConnections connections) : Hub
         await base.OnConnectedAsync();
     }
 
+    public async Task Typing(string room, string state)
+    {
+        if (!Guid.TryParseExact(room, "D", out var id) || state is not ("start" or "stop") ||
+            Context.UserIdentifier is not { } user || Context.User?.Identity?.Name is not { } name) return;
+        // Per connection, without retaining messages or activity in storage.
+        long now = Environment.TickCount64;
+        if (Context.Items.TryGetValue(state, out var value) && value is long previous && now - previous < 600) return;
+        Context.Items[state] = now;
+        var recipients = await store.TypingRecipients(user, id.ToString());
+        if (recipients.Count > 0)
+            await Clients.Users(recipients).SendAsync("typing", id.ToString(), name, state);
+    }
+
     public override Task OnDisconnectedAsync(Exception? exception)
     {
         connections.Remove(Context.ConnectionId);

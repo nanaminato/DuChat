@@ -12,29 +12,32 @@ public sealed partial class MainPage
         host.Children.Add(results);
         if (debounce) await Task.Delay(270);
         if (host != list || version != searchRevision || !signedIn) return;
-        results.Children.Add(Head(T("SearchMessages")));
-        await Results(results, searchRoom, term, offset, n => InlineResults(host, term, n), day: searchDay);
+        if (category == "") results.Children.Add(Head(T("SearchMessages")));
+        await Results(results, searchRoom, term, offset, n => InlineResults(host, term, n), category, day: searchDay);
     }
 
     private string searchRoom = "";
     private DateTime? searchDay;
     private JsonObject? ScopedChat => rooms.Rows().FirstOrDefault(r => r.Id() == searchRoom);
 
-    private async Task Search(string id)
+    private async Task Search(string id, DateTime? day = null)
     {
         if (!rooms.Rows().Any(r => r.Id() == id)) return;
         await Close();
+        globalSearch = false;
+        category = "";
         searchRoom = id;
         filter = "";
-        searchDay = null;
+        searchDay = day;
         BuildRail();
         Layout();
-        DispatcherQueue.TryEnqueue(() => search.Focus(FocusState.Programmatic));
+        if (day == null) DispatcherQueue.TryEnqueue(() => search.Focus(FocusState.Programmatic));
     }
 
     private void EndSearch()
     {
-        searchRoom = filter = "";
+        globalSearch = false;
+        searchRoom = category = filter = "";
         searchDay = null;
         searchRevision++;
         BuildRail();
@@ -56,13 +59,20 @@ public sealed partial class MainPage
         return row;
     }
 
-    private Task Calendar(DateTime month)
+    private Task Calendar(DateTime month, string? jumpRoom = null)
     {
-        var box = Show(T("ByDate"));
+        var box = Show(T(jumpRoom == null ? "ByDate" : "JumpDate"));
+        async Task PickDay(DateTime date)
+        {
+            if (jumpRoom != null) { await Search(jumpRoom, date); return; }
+            await Close();
+            searchDay = date;
+            BuildRail();
+        }
         var title = Label(month.ToString("Y", Culture), 16, Ink, true);
         title.HorizontalAlignment = HorizontalAlignment.Center;
-        var prev = Icon("\uE76B", T("Previous"), () => Calendar(month.AddMonths(-1)));
-        var next = Icon("\uE76C", T("NextPage"), () => Calendar(month.AddMonths(1)));
+        var prev = Icon("\uE76B", T("Previous"), () => Calendar(month.AddMonths(-1), jumpRoom));
+        var next = Icon("\uE76C", T("NextPage"), () => Calendar(month.AddMonths(1), jumpRoom));
         var first = new DateTime(month.Year, month.Month, 1);
         prev.IsEnabled = first.Year > 1000;
         next.IsEnabled = first.AddMonths(1) <= DateTime.Today;
@@ -93,18 +103,13 @@ public sealed partial class MainPage
             bool chosen = searchDay == date;
             var day = Label(date.Day.ToString(Culture), 14, chosen ? "FFFFFF" : date == DateTime.Today ? Link : Ink, true);
             day.HorizontalAlignment = HorizontalAlignment.Center;
-            var button = Tap(day, async () =>
-            {
-                await Close();
-                searchDay = date;
-                BuildRail();
-            }, 0, 8, chosen ? Accent : "00000000", 22);
+            var button = Tap(day, () => PickDay(date), 0, 8, chosen ? Accent : "00000000", 22);
             button.IsEnabled = date <= DateTime.Today;
             if (!button.IsEnabled) button.Opacity = .32;
             Cell(button, 1 + (start + i) / 7, (start + i) % 7);
         }
         box.Children.Add(grid);
-        box.Children.Add(Primary(T("Today"), async () => { await Close(); searchDay = DateTime.Today; BuildRail(); }));
+        box.Children.Add(Primary(T("Today"), () => PickDay(DateTime.Today)));
         return Task.CompletedTask;
     }
 
@@ -136,7 +141,12 @@ public sealed partial class MainPage
         }
         if (source != api || !signedIn) return;
         if (offset > 0) panel.Children.Add(MenuItem("\uE70E", T("Previous"), () => page(offset - 50)));
-        foreach (var hit in hits.Rows())
+        if (kind == "media")
+        {
+            var photos = hits.Rows().Where(IsPhoto).ToList();
+            AddPhotoGrid(panel, photos, panel == inlineHits);
+        }
+        else foreach (var hit in hits.Rows())
         {
             var chat = rooms.Rows().FirstOrDefault(r => r.Id() == hit.Str("roomId"));
             if (chat == null) continue;
@@ -148,24 +158,16 @@ public sealed partial class MainPage
             row.ColumnSpacing = 10;
             if (hit["attachment"] is JsonObject file)
             {
-                if (kind == "media")
+                if (kind is "files" or "voice")
                 {
-                    var thumbnail = Box(Glyph("\uE91B"), Field, 6);
-                    thumbnail.Width = thumbnail.Height = 42;
-                    row.Children.RemoveAt(0);
-                    row.Children.Insert(0, thumbnail);
-                    thumbnail.Loaded += (_, _) => _ = Picture(thumbnail, MessagePath(hit) + "/attachment");
-                }
-                if (kind is "files" or "media")
-                {
-                    summary.Text = file.Str("name");
+                    summary.Text = kind == "voice" ? T("VoiceNote") + "  " + Duration((file.Num("size") - VoiceClip.Header) / (VoiceClip.Rate * 2d)) : file.Str("name");
                     var download = Icon("\uE896", T("Download"), () => Download(hit), Link);
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                     Grid.SetColumn(download, 2);
                     row.Children.Add(download);
                 }
             }
-            panel.Children.Add(Tap(row, () => Open(chat.Id(), hit.Seq()), 12, 9, radius: 0));
+            panel.Children.Add(Tap(row, () => OpenResult(chat.Id(), hit.Seq()), 12, 9, radius: 0));
         }
         if (!hits.Rows().Any()) panel.Children.Add(Head(T("NoMatches")));
         if (hits.Rows().Count() == 50) panel.Children.Add(MenuItem("\uE70D", T("NextPage"), () => page(offset + 50)));

@@ -99,6 +99,19 @@ async function test(browser) {
     assert.ok((await send(messages, { text: '实时推送', clientId: require('node:crypto').randomUUID() })).ok());
     assert.equal((await (await refresh).json()).at(-1).text, '实时推送');
     await page.waitForTimeout(750);
+    const receiver = await peer.newPage();
+    const peerSocket = receiver.waitForEvent('websocket', ws => ws.url().endsWith('/hubs/chat'));
+    const typing = [];
+    peerSocket.then(ws => ws.on('framereceived', frame => {
+      for (const packet of frame.payload.toString().split('\x1e').filter(Boolean)) {
+        const data = JSON.parse(packet);
+        if (data.target === 'typing') typing.push(data.arguments);
+      }
+    }));
+    await receiver.goto(origin + '/chat');
+    await peerSocket;
+    await page.bringToFront();
+    await page.waitForTimeout(850);
     const sent = [];
     await page.route(messages, async route => {
       if (route.request().method() !== 'POST') return route.continue();
@@ -111,6 +124,9 @@ async function test(browser) {
     const retry = response(messages, 'POST', 28000);
     await page.mouse.click(1127, 737);
     assert.ok((await retry).ok());
+    assert.deepEqual(typing[0], [room, 'receiver', 'start']);
+    assert.deepEqual(typing.at(-1), [room, 'receiver', 'stop']);
+    await receiver.close();
     assert.equal(sent.length, 2);
     assert.equal(sent[0], sent[1]);
     assert.deepEqual(errors, []);

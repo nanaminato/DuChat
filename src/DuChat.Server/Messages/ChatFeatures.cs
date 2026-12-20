@@ -179,10 +179,11 @@ sealed partial class ChatStore
                AND (@text='' OR INSTR(LOWER(msg.body),LOWER(@text))>0 OR INSTR(LOWER(f.name),LOWER(@text))>0)
                AND (@kind IS NULL
                     OR (@kind='media' AND f.mime LIKE 'image/%')
-                    OR (@kind='files' AND f.mime NOT LIKE 'image/%')
+                    OR (@kind='files' AND f.mime NOT LIKE 'image/%' AND f.mime<>'audio/wav')
+                    OR (@kind='voice' AND f.mime='audio/wav')
                     OR (@kind='links' AND (INSTR(LOWER(msg.body),'http://')>0 OR INSTR(LOWER(msg.body),'https://')>0))
                     OR (@kind='saved' AND r.type='saved' AND COALESCE(msg.saved_from,'')=@origin))
-             ORDER BY r.last_activity DESC,msg.room_id,msg.seq DESC LIMIT 50 OFFSET @offset
+             ORDER BY msg.sent_at DESC,msg.room_id,msg.seq DESC LIMIT 50 OFFSET @offset
             """, ("user", user), ("text", text), ("room", room), ("offset", offset), ("kind", kind), ("origin", origin),
             ("start", start), ("end", end));
         await using var reader = await cmd.ExecuteReaderAsync();

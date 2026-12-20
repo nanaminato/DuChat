@@ -48,6 +48,44 @@ export function notify() {
     sound.start();
     sound.stop(context.currentTime + .15);
 }
+// Keep the browser File alive only for the synchronous handoff. Never read clipboard
+// contents in the background. The client checks the active target again before staging.
+let incomingFile;
+export function listenFiles(receive) {
+    const filesOnly = e => e.dataTransfer?.types.includes('Files');
+    const offer = (event, files, x) => {
+        if (!files?.length) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        incomingFile = files.length === 1 ? files[0] : null;
+        try { receive(x, files[0].name || 'file'); }
+        finally { incomingFile = null; }
+    };
+    const acceptFile = e => {
+        if (!filesOnly(e)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        e.dataTransfer.dropEffect = 'copy';
+    };
+    window.addEventListener('dragenter', acceptFile, true);
+    window.addEventListener('dragover', acceptFile, true);
+    window.addEventListener('drop', e => offer(e, e.dataTransfer?.files, e.clientX / window.innerWidth), true);
+    window.addEventListener('paste', e => {
+        if (!e.clipboardData?.types.includes('text/plain')) offer(e, e.clipboardData?.files, -1);
+    }, true);
+}
+
+export async function readIncomingFile() {
+    const file = incomingFile;
+    if (!file || !file.size || file.size > 5242880) return '';
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(reader.error);
+        reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+        reader.readAsDataURL(file);
+    });
+}
+
 let capture, playback;
 
 export function voiceCancel() {

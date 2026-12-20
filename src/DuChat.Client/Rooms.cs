@@ -51,7 +51,10 @@ public sealed partial class MainPage
         var add = scoped && chatActions ? Icon("\uE787", T("ByDate"), () => Calendar(searchDay ?? DateTime.Today), Link, size: Wide ? 34 : 41)
             : Icon("\uE710", T("NewChat"), NewChat, Soft, size: Wide ? 34 : 41);
         if (scoped && !chatActions) add.Visibility = Visibility.Collapsed;
-        var field = Box(Row(0, search, add), Field, 22);
+        var cancel = Icon("\uE711", T("Cancel"), () => { EndSearch(); return Task.CompletedTask; }, Soft, size: Wide ? 34 : 41);
+        cancel.Visibility = globalSearch ? Visibility.Visible : Visibility.Collapsed;
+        if (globalSearch) add.Visibility = Visibility.Collapsed;
+        var field = Box(Row(0, search, add, cancel), Field, 22);
         field.VerticalAlignment = VerticalAlignment.Center;
         var menu = scoped ? Icon("\uE72B", T("Back"), () => { EndSearch(); return Task.CompletedTask; })
             : Icon("\uE700", T("Menu"), Menu,
@@ -60,15 +63,10 @@ public sealed partial class MainPage
         top.ColumnSpacing = 6;
         top.Margin = new(6, 6, 11, 6);
         var owner = search;
-        search.TextChanged += (_, _) =>
-        {
-            if (owner != search || !signedIn) return;
-            filter = owner.Text.Trim();
-            DrawList();
-        };
+        BindSearch(owner, add, cancel);
         search.KeyDown += async (_, e) =>
         {
-            if (e.Key == VirtualKey.Enter && (filter != "" || searchDay != null)) { e.Handled = true; await Run(() => InlineResults(list, filter, 0)); }
+            if (e.Key == VirtualKey.Enter && category is not ("group" or "channel") && (filter != "" || searchDay != null || category != "")) { e.Handled = true; await Run(() => InlineResults(list, filter, 0)); }
         };
         tabs = Across(2);
         var strip = new ScrollViewer
@@ -79,7 +77,9 @@ public sealed partial class MainPage
             VerticalScrollMode = ScrollMode.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
-        var header = Stack(0, top, strip);
+        searchCategories = Icon("\uE712", T("More"), SearchCategories, size: 32);
+        searchCategories.Visibility = Visibility.Collapsed;
+        var header = Stack(0, top, Row(0, strip, searchCategories));
         if (ScopedChat is { } target) header.Children.Add(SearchScope(target));
         list = Stack(0);
         Rail.Children.Add(Column(1, header, Scroll(list)));
@@ -90,16 +90,15 @@ public sealed partial class MainPage
     private void DrawList()
     {
         if (!signedIn) return;
+        railActivity.Clear();
         tabs.Children.Clear();
         list.Children.Clear();
-        if (searchRoom != "")
+        if (globalSearch || searchRoom != "")
         {
-            tabs.Visibility = Visibility.Collapsed;
-            inlineHits = null;
-            if (filter.Length > 0 || searchDay != null) _ = Run(() => InlineResults(list, filter, 0, true));
-            else list.Children.Add(Head(T("SearchInChat")));
+            DrawSearch();
             return;
         }
+        if (searchCategories != null) searchCategories.Visibility = Visibility.Collapsed;
         var folders = settings["folders"].Rows().ToList();
         if (folder != "" && folder != "*" && !folders.Any(f => f.Str("name") == folder)) folder = "";
         var rule = ActiveFolder();
@@ -122,17 +121,15 @@ public sealed partial class MainPage
         Tab("*", T("Unread"));
         foreach (var f in folders) Tab(f.Str("name"), f.Str("name"));
         Tab("", T("Archived"), true);
-        if (filter.Length > 0) tabs.Visibility = Visibility.Collapsed;
-        var visible = Chats.Where(r => (filter.Length > 0
-            ? (Title(r) + " " + r.Str("avatarName")).Contains(filter, StringComparison.OrdinalIgnoreCase)
-            : r.Flag("archived") == archive && Matches(r, rule))).OrderByDescending(r => r.Flag("pinned"));
+        var visible = Chats.Where(r => r.Flag("archived") == archive && Matches(r, rule)).OrderByDescending(r => r.Flag("pinned"));
         foreach (var room in visible)
         {
             bool on = selected == room.Id() && Wide;
             var primary = on ? "FFFFFF" : Ink;
             var subtle = on ? "EEFFFFFF" : Soft;
             var preview = room.Flag("previewDeleted") ? T("DeletedMessage") : room.Flag("lastVoice") ? T("VoiceNote") : room.Str("preview");
-            if (drafts.TryGetValue(room.Id(), out var draft) && draft != "") preview = T("Draft") + draft;
+            bool hasDraft = drafts.TryGetValue(room.Id(), out var draft) && draft != "" && !on;
+            if (hasDraft) preview = T("Draft") + draft;
             else if (room.Str("lastSender") is { Length: > 0 } sender && preview.Length > 0) preview = sender + " · " + preview;
             var kind = room.Str("type") switch { "group" => "\uE716", "channel" => "\uE789", _ => "" };
             var title = Label(Title(room), Wide ? 13 : 15, primary, true);
@@ -141,7 +138,7 @@ public sealed partial class MainPage
             var stamp = DateTimeOffset.TryParse(room.Str("lastSent"), out var sent)
                 ? sent.LocalDateTime.ToString(sent.LocalDateTime.Date == DateTime.Today ? "HH:mm" : "yyyy/M/d", Culture) : "";
             var status = Across(4);
-            if (room.Flag("lastOutgoing") && room.Str("type") == "direct" && !room.Flag("previewDeleted"))
+            if (!hasDraft && room.Flag("lastOutgoing") && room.Str("type") == "direct" && !room.Flag("previewDeleted"))
             {
                 status.Children.Add(Glyph("\uE73E", on ? "FFFFFF" : Link, 13));
                 if (room.Num("peerRead") >= room.Num("latest"))
@@ -162,7 +159,7 @@ public sealed partial class MainPage
                 on ? "FFFFFF" : room.Flag("muted") ? Soft : Accent, 13, 7, 1));
             else if (room.Flag("markedUnread")) badges.Children.Add(Box(new Grid { Width = 12, Height = 12 }, on ? "FFFFFF" : Accent, 6));
             else if (room.Flag("pinned")) badges.Children.Add(Glyph("\uE718", subtle, 14));
-            var bottom = Row(0, Label(preview.Length == 0 ? Kind(room) : preview.Replace('\n', ' '), Wide ? 13 : 14, subtle), badges);
+            var bottom = Row(0, ActivityLine(room, preview.Length == 0 ? Kind(room) : preview.Replace('\n', ' '), Wide ? 13 : 14, hasDraft ? Danger : subtle, on), badges);
             bottom.ColumnSpacing = 6;
             var lines = Stack(Wide ? 3 : 4, top, bottom);
             lines.VerticalAlignment = VerticalAlignment.Center;
@@ -180,12 +177,6 @@ public sealed partial class MainPage
             };
             BindQuickAction(entry, room);
             list.Children.Add(entry);
-        }
-        if (filter.Length > 0)
-        {
-            inlineHits = null;
-            _ = Run(() => InlineResults(list, filter, 0, true));
-            return;
         }
         searchRevision++;
         if (!archive && folder == "" && Chats.Any(r => r.Flag("archived")))
@@ -284,6 +275,8 @@ public sealed partial class MainPage
     private async Task FilterChats(string key, bool archived)
     {
         await Close();
+        globalSearch = false;
+        category = "";
         archive = archived;
         folder = key;
         filter = "";
@@ -309,6 +302,8 @@ public sealed partial class MainPage
     {
         var result = await api.Call(path, data);
         await Close();
+        globalSearch = false;
+        category = "";
         folder = filter = "";
         archive = false;
         await Refresh();

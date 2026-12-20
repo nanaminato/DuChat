@@ -48,11 +48,30 @@ public sealed partial class MainPage
         field.Padding = new(5, 8, 5, 7);
         field.TextWrapping = TextWrapping.Wrap;
         field.MaxHeight = 132;
-        field.TextChanged += (_, _) => { if (editing == 0 && input == field) drafts[key] = field.Text; };
+        field.TextChanged += (_, _) =>
+        {
+            if (editing != 0 || input != field) return;
+            drafts[key] = field.Text;
+            if (field.Text.Length == 0) StopTyping();
+            else if (field.FocusState != FocusState.Unfocused) StartTyping();
+        };
+        field.LostFocus += (_, _) => { if (field == input) StopTyping(); };
         field.PreviewKeyDown += async (_, e) =>
         {
             static bool Down(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource
                 .GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+#if !__WASM__ && !__ANDROID__
+            if (e.Key == VirtualKey.V && Down(VirtualKey.Control) && AcceptAttachment)
+            {
+                var clip = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+                if (clip.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+                {
+                    e.Handled = true;
+                    await Run(() => PrepareFile(clip));
+                    return;
+                }
+            }
+#endif
             if (e.Key == VirtualKey.Up && field.Text.Length == 0 && editing == 0 && reply == 0 && attachment == null &&
                 (thread != null || Room.Str("type") != "channel" || Room is { } room && Right(room, 2)) &&
                 messages.LastOrDefault(m => m.Str("sender") == user && !m.Flag("deleted") && m.Str("text") != "") is { } recent)
@@ -118,13 +137,21 @@ public sealed partial class MainPage
         }
         else stack.Children.Add(emoji);
         field.GotFocus += (_, _) => emoji.Visibility = Visibility.Collapsed;
-        if (reply > 0 || editing > 0 || attachment != null)
+        if (reply > 0 || editing > 0)
         {
-            string hint = (editing > 0 ? T("EditingPrefix") : reply > 0 ? T("ReplyPrefix") : "") +
-                (quote == null ? "" : Summary(quote)) + "  " + attachment?.Name;
-            var line = Row(0, Label(hint, 14, Link), Icon("\uE711", T("Cancel"), () =>
-            { editing = reply = 0; attachment = null; Composer(); return Task.CompletedTask; }));
-            line.Margin = new(14, 0, 0, 0);
+            string title = editing > 0 ? T("Edit") : T("ReplyPrefix") + (quote == null ? "" : Author(quote));
+            var line = Row(1, Glyph(editing > 0 ? "\uE70F" : "\uE97A", Link),
+                QuotePreview(title, quote == null ? "" : Summary(quote)), Icon("\uE711", T("Cancel"), () =>
+                { editing = reply = 0; Composer(); input?.Focus(FocusState.Programmatic); return Task.CompletedTask; }));
+            line.ColumnSpacing = 12;
+            line.Margin = new(11, 3, 0, 4);
+            stack.Children.Add(line);
+        }
+        if (attachment is { } pendingFile)
+        {
+            var line = Row(0, FileCard(pendingFile.Name, pendingFile.Data.Length), Icon("\uE711", T("Remove"), () =>
+            { attachment = null; Composer(); input?.Focus(FocusState.Programmatic); return Task.CompletedTask; }));
+            line.Margin = new(8, 4, 0, 4);
             stack.Children.Add(line);
         }
         stack.Children.Add(row);
@@ -151,6 +178,7 @@ public sealed partial class MainPage
         if (text == "" && attachment == null && editing == 0) return;
         var origin = api;
         var key = DraftKey;
+        StopTyping();
         sending = true;
         try
         {
@@ -177,6 +205,8 @@ public sealed partial class MainPage
             catch { outbox.Remove(id); throw; }
             if (key == DraftKey && api == origin)
             {
+                unreadAfter = -1;
+                locateUnread = false;
                 drafts.Remove(key);
                 reply = 0;
                 attachment = null;
@@ -249,7 +279,11 @@ public sealed partial class MainPage
         var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         picker.FileTypeFilter.Add("*");
         var file = await picker.PickSingleFileAsync();
-        if (file == null) return null;
+        return file == null ? null : await ReadAttachment(file, avatar);
+    }
+
+    private static async Task<(string Name, byte[] Data)> ReadAttachment(StorageFile file, bool avatar)
+    {
         var properties = await file.GetBasicPropertiesAsync();
         ulong max = avatar ? 1048576UL : 5242880UL;
         if (properties.Size == 0 || properties.Size > max)
@@ -273,7 +307,7 @@ public sealed partial class MainPage
         if (bytes.Length == 0 || bytes.Length != msg["attachment"].Num("size"))
             throw new InvalidDataException(T("DownloadIncomplete"));
         await FileIO.WriteBytesAsync(file, bytes);
-        await Close();
+        if (Viewer.Visibility != Visibility.Visible) await Close();
         Toast(T("Saved"));
     }
 

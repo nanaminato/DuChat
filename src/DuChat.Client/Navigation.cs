@@ -44,9 +44,16 @@ public sealed partial class MainPage
 
     private void ResetNavigation()
     {
+        HidePhotos();
         RailGrip.Visibility = Visibility.Collapsed;
+        StopTyping();
+        typists.Clear();
+        typingTimer.Stop();
         searchRevision++;
-        searchRoom = "";
+        searchRoom = category = "";
+        globalSearch = false;
+        recents.Clear();
+        returnSearch = null;
         searchDay = null;
         inlineHits = null;
         emojiPanel = null;
@@ -117,7 +124,7 @@ public sealed partial class MainPage
 
     private bool CancelNavigation()
     {
-        if (searchRoom != "") { EndSearch(); return true; }
+        if (searchRoom != "" || globalSearch) { EndSearch(); return true; }
         if (chosen.Count > 0) { EndSelection(); return true; }
         if (emojiPanel?.Visibility == Visibility.Visible) { emojiPanel.Visibility = Visibility.Collapsed; return true; }
         if (reply > 0 || editing > 0 || attachment != null)
@@ -128,12 +135,18 @@ public sealed partial class MainPage
             return true;
         }
         if (Inspector.Visibility == Visibility.Visible) { HideInspector(); return true; }
+        if (ResumeResults()) return true;
         if (filter.Length > 0 && (Wide || selected.Length == 0)) { search.Text = ""; return true; }
         return false;
     }
 
     private void NavigationKey(object sender, KeyRoutedEventArgs e)
     {
+        if (Viewer.Visibility == Visibility.Visible)
+        {
+            PhotoKey(e);
+            return;
+        }
         if (!signedIn || Overlay.Visibility == Visibility.Visible || OperatingSystem.IsAndroid()) return;
         static bool Down(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource
             .GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
@@ -144,10 +157,7 @@ public sealed partial class MainPage
         }
         else if (ctrl && (e.Key == VirtualKey.K || e.Key == VirtualKey.F && Room == null))
         {
-            if (searchRoom != "") EndSearch();
-            if (!Wide && Room != null) _ = Open("");
-            search.Focus(FocusState.Keyboard);
-            search.SelectAll();
+            FindChats();
         }
         else if (ctrl && e.Key == VirtualKey.F) _ = Run(() => Search(selected));
         else if (ctrl && e.Key == VirtualKey.Number0) _ = Run(OpenSaved);

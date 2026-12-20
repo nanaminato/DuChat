@@ -361,5 +361,20 @@
   "FoodEmoji": "食物与饮料",
   "TravelEmoji": "旅行与活动",
   "LargeEmoji": "放大单个表情符号",
-  "DownloadIncomplete": "未收到完整文件，请检查网络或下载工具后重试"
+  "DownloadIncomplete": "未收到完整文件，请检查网络或下载工具后重试",
+  "TypingNow": "正在输入…",
+  "Photos": "图片",
+  "Links": "链接",
+  "RecentSearch": "最近搜索",
+  "ClearRecent": "清除",
+  "SearchEmpty": "最近搜索结果将显示在此处。",
+  "ZoomIn": "放大",
+  "ZoomOut": "缩小",
+  "GoMessage": "转到消息",
+  "UnreadMessages": "未读消息",
+  "PhotoPrevious": "上一张",
+  "PhotoNext": "下一张",
+  "PhotoError": "无法打开图片",
+  "QuickSave": "保存到个人收藏",
+  "JumpDate": "跳转到日期"
 }

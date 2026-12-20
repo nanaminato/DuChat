@@ -59,6 +59,14 @@ internal sealed class ChatApi : IAsyncDisposable
     private readonly SemaphoreSlim starting = new(1, 1);
     public bool Online => hub?.State == HubConnectionState.Connected;
     public event Action<string>? Changed;
+    public event Action<string, string, string>? Typing;
+
+    public async Task SendTyping(string id, bool typing)
+    {
+        if (hub?.State != HubConnectionState.Connected) return;
+        try { await hub.SendCoreAsync("Typing", [id, typing ? "start" : "stop"]); }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); }
+    }
     public string Session => cookies.GetCookies(Origin)["DuChat.Session"]?.Value ?? "";
 
     public static Uri ParseServer(string address)
@@ -105,6 +113,7 @@ internal sealed class ChatApi : IAsyncDisposable
                   .WithAutomaticReconnect().Build();
                 foreach (string name in new[] { "roomChanged", "readChanged", "socialChanged", "identityChanged" })
                     hub.On<string>(name, _ => Changed?.Invoke(name));
+                hub.On<string, string, string>("typing", (room, name, state) => Typing?.Invoke(room, name, state));
                 hub.On("settingsChanged", () => Changed?.Invoke("settingsChanged"));
                 hub.Reconnected += _ => { Changed?.Invoke("reconnected"); return Task.CompletedTask; };
                 hub.Reconnecting += _ => { Changed?.Invoke("offline"); return Task.CompletedTask; };
@@ -172,6 +181,7 @@ internal sealed class ChatApi : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Changed = null;
+        Typing = null;
         http.Dispose();
         if (hub != null) await hub.DisposeAsync();
     }

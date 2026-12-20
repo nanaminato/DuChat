@@ -153,7 +153,8 @@ def run(directory):
             clip.writeframes(bytes(32000))
         silent_wav = audio.getvalue()
         voice_upload = upload.replace(b"demo.txt", b"voice.wav").replace(b"contents", silent_wav)
-        assert alice("/attachments", voice_upload, mime="multipart/form-data; boundary=test")["mime"] == "audio/wav"
+        recording = alice("/attachments", voice_upload, mime="multipart/form-data; boundary=test")
+        assert recording["mime"] == "audio/wav"
         invalid_voice = voice_upload.replace(b"WAVEfmt ", b"WAVEbad!")
         assert alice("/attachments", invalid_voice, mime="multipart/form-data; boundary=test")["mime"] == "application/octet-stream"
         for key in ("muted", "archived"):
@@ -171,6 +172,13 @@ def run(directory):
         assert not carol(f"/search?q=&room={direct}&kind=files")
         assert not alice(f"/search?q=&room={direct}&kind=media")
         assert not bob(f"/search?q=&room={direct}&kind=links")
+        clip = alice(path, message("", attachmentId=recording["id"]))
+        assert bob("/search?q=&kind=voice")[0]["sequence"] == clip["sequence"]
+        assert bob("/search?q=demo&kind=files")[0]["roomId"] == direct
+        assert not bob("/search?q=voice&kind=files")
+        assert not carol("/search?q=&kind=voice")
+        assert not carol("/search?q=&kind=files")
+        carol("/search?q=&kind=saved", status=400)
         bob("/settings/archive", dict(keep=True))
         bob(f"/rooms/{direct}/preference", dict(key="archived", value=True))
         silent = message("silent hello", silent=True)

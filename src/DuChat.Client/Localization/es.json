@@ -361,5 +361,20 @@
   "FoodEmoji": "Comida y bebida",
   "TravelEmoji": "Viajes y actividades",
   "LargeEmoji": "Ampliar emojis individuales",
-  "DownloadIncomplete": "Archivo incompleto. Comprueba tu conexión o gestor de descargas e inténtalo de nuevo."
+  "DownloadIncomplete": "Archivo incompleto. Comprueba tu conexión o gestor de descargas e inténtalo de nuevo.",
+  "TypingNow": "escribiendo…",
+  "Photos": "Fotos",
+  "Links": "Enlaces",
+  "RecentSearch": "Búsquedas recientes",
+  "ClearRecent": "Borrar",
+  "SearchEmpty": "Aquí aparecerán tus búsquedas recientes.",
+  "ZoomIn": "Acercar",
+  "ZoomOut": "Alejar",
+  "GoMessage": "Ir al mensaje",
+  "UnreadMessages": "Mensajes sin leer",
+  "PhotoPrevious": "Foto anterior",
+  "PhotoNext": "Foto siguiente",
+  "PhotoError": "No se pudo abrir la foto",
+  "QuickSave": "Guardar en Mensajes guardados",
+  "JumpDate": "Ir a una fecha"
 }

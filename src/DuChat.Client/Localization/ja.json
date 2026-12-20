@@ -361,5 +361,20 @@
   "FoodEmoji": "食べ物と飲み物",
   "TravelEmoji": "旅行と活動",
   "LargeEmoji": "単独の絵文字を拡大",
-  "DownloadIncomplete": "ファイルが不完全です。通信状況やダウンロード管理ソフトを確認して再試行してください。"
+  "DownloadIncomplete": "ファイルが不完全です。通信状況やダウンロード管理ソフトを確認して再試行してください。",
+  "TypingNow": "入力中…",
+  "Photos": "写真",
+  "Links": "リンク",
+  "RecentSearch": "最近の検索",
+  "ClearRecent": "消去",
+  "SearchEmpty": "最近の検索結果がここに表示されます。",
+  "ZoomIn": "拡大",
+  "ZoomOut": "縮小",
+  "GoMessage": "メッセージに移動",
+  "UnreadMessages": "未読メッセージ",
+  "PhotoPrevious": "前の写真",
+  "PhotoNext": "次の写真",
+  "PhotoError": "写真を開けません",
+  "QuickSave": "保存したメッセージに追加",
+  "JumpDate": "日付に移動"
 }

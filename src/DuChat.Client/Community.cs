@@ -56,6 +56,7 @@ public sealed partial class MainPage
                 box.Children.Add(MenuItem("\uE734", T("SavedFromChat"), () => Library(saved, "saved", Title(room), id)));
             box.Children.Add(MenuItem("\uE91B", T("SharedPhotos"), () => Library(room, "media", T("SharedPhotos"))));
             box.Children.Add(MenuItem("\uE8A5", T("SharedFiles"), () => Library(room, "files", T("SharedFiles"))));
+            if (dialogTools) box.Children.Add(MenuItem("\uE720", T("VoiceNote"), () => Library(room, "voice", T("VoiceNote"))));
             box.Children.Add(MenuItem("\uE71B", T("SharedLinks"), () => Library(room, "links", T("SharedLinks"))));
         }
         if (room.Str("type") == "saved") return;

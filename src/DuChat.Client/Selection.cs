@@ -36,6 +36,15 @@ public sealed partial class MainPage
 
     private void SelectionBar()
     {
+        async Task SaveSelection()
+        {
+            var origin = api;
+            string room = Destination;
+            string id = SavedRoom?.Id() ?? (await origin.Call("saved", Obj())).Id();
+            if (origin == api && Destination == room && chosen.Count != 0) await ForwardSelection(id);
+        }
+        var bookmark = Icon("\uE734", T("QuickSave"), SaveSelection, Link);
+        if (Room.Str("type") == "saved") bookmark.Visibility = Visibility.Collapsed;
         var bar = Row(1, Icon("\uE711", T("Cancel"), () => { EndSelection(); return Task.CompletedTask; }),
             Label(T("SelectMessage") + "  ·  " + chosen.Count, 14, Link, true),
             Icon("\uE8C8", T("Copy"), () =>
@@ -43,11 +52,8 @@ public sealed partial class MainPage
                 CopySelection();
                 return Task.CompletedTask;
             }),
-            Icon("\uE72A", T("Forward"), () => ChooseDestination(ForwardSelection, async () =>
-            {
-                string id = SavedRoom?.Id() ?? (await api.Call("saved", Obj())).Id();
-                await ForwardSelection(id);
-            }), Link));
+            bookmark,
+            Icon("\uE72A", T("Forward"), () => ChooseDestination(ForwardSelection, SaveSelection), Link));
         bar.Margin = new(6, 7, 6, 7);
         header.Children.Add(bar);
     }

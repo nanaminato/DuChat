@@ -31,8 +31,8 @@ static class ChatFeatureEndpoints
             DateTimeOffset? start, DateTimeOffset? end, ClaimsPrincipal user) =>
         {
             string term = q.Trim();
-            if (kind is not (null or "media" or "links" or "files" or "saved") ||
-                (kind != null && room == null) || (origin != null && kind != "saved")) return Results.BadRequest();
+            if (kind is not (null or "media" or "links" or "files" or "voice" or "saved") ||
+                (kind == "saved" && room == null) || (origin != null && kind != "saved")) return Results.BadRequest();
             if (start.HasValue != end.HasValue || start.HasValue &&
                 (room == null || start >= end || (end - start)?.TotalHours > 27 || start.Value.UtcDateTime.Year < 1000))
                 return Results.BadRequest();

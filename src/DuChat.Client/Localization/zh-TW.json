@@ -361,5 +361,20 @@
   "FoodEmoji": "食物與飲料",
   "TravelEmoji": "旅行與活動",
   "LargeEmoji": "放大單個表情符號",
-  "DownloadIncomplete": "未收到完整檔案，請檢查網路或下載工具後再試"
+  "DownloadIncomplete": "未收到完整檔案，請檢查網路或下載工具後再試",
+  "TypingNow": "正在輸入…",
+  "Photos": "圖片",
+  "Links": "連結",
+  "RecentSearch": "最近搜尋",
+  "ClearRecent": "清除",
+  "SearchEmpty": "最近的搜尋結果會顯示在這裡。",
+  "ZoomIn": "放大",
+  "ZoomOut": "縮小",
+  "GoMessage": "前往訊息",
+  "UnreadMessages": "未讀訊息",
+  "PhotoPrevious": "上一張",
+  "PhotoNext": "下一張",
+  "PhotoError": "無法開啟圖片",
+  "QuickSave": "儲存到個人收藏",
+  "JumpDate": "跳至日期"
 }
