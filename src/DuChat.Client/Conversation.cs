@@ -6,6 +6,7 @@ namespace DuChat.Client;
 
 public sealed partial class MainPage
 {
+    private readonly HashSet<string> dismissedContacts = [];
     private long jump, post, reply, editing;
     private int request;
     private string threadPath = "";
@@ -26,10 +27,13 @@ public sealed partial class MainPage
     private void ClearChat()
     {
         request++;
+        chosen.Clear();
+        forwardIds.Clear();
         jump = reply = editing = post = 0;
         thread = null;
         threadPath = "";
         input = null;
+        emojiPanel = null;
         attachment = null;
         messages = [];
         counts = [];
@@ -37,6 +41,11 @@ public sealed partial class MainPage
     private async Task Open(string id, long at = 0)
     {
         await Close();
+        if (selected != id)
+        {
+            Inspector.Visibility = Visibility.Collapsed;
+            Inspector.Children.Clear();
+        }
         ClearChat();
         selected = id;
         jump = at;
@@ -94,6 +103,7 @@ public sealed partial class MainPage
         if (thread != null && thread.Str("groupId") != renderedTarget) { input = null; reply = editing = 0; }
         bool redraw = older || messages.Count == 0 || !next.SequenceEqual(messages, JsonNodeComparer.Instance);
         messages = next;
+        chosen.RemoveWhere(seq => !next.Any(m => m.Seq() == seq && !m.Flag("deleted")));
         if (thread == null && jump == 0 && !older && redraw) Remember(room.Id(), next);
         DrawHeader();
         if (redraw || room.Str("type") == "channel") DrawMessages(older);
@@ -133,7 +143,7 @@ public sealed partial class MainPage
         Chat.Children.Clear();
         if (Room == null)
         {
-            var hint = Box(Label(T("SelectAChatToStartMessaging"), 14, "FFFFFF", true), "80537486", 22, 18, 8);
+            var hint = Box(Label(T("SelectAChatToStartMessaging"), 13, "FFFFFF", true), ServiceColor, 16, 12, 4);
             hint.VerticalAlignment = VerticalAlignment.Center;
             hint.HorizontalAlignment = HorizontalAlignment.Center;
             Chat.Children.Add(hint);
@@ -141,11 +151,33 @@ public sealed partial class MainPage
         }
         header = new Grid { Background = Paint(Paper) };
         footer = new Grid();
-        timeline = Stack(7);
-        timeline.Margin = new(Wide ? 28 : 10, 16, Wide ? 28 : 10, 10);
+        timeline = Stack(5);
+        timeline.VerticalAlignment = VerticalAlignment.Bottom;
+        timeline.Margin = new(Wide ? 14 : 9, 12, Wide ? 14 : 9, 9);
         history = Scroll(timeline);
-        history.ViewChanged += async (_, e) => { if (!e.IsIntermediate && history.ScrollableHeight - history.VerticalOffset < 5) await Run(Mark); };
-        Chat.Children.Add(Column(1, header, history, footer));
+        history.VerticalContentAlignment = VerticalAlignment.Bottom;
+        var viewport = history;
+        var down = Icon("\uE70D", T("LatestMessages"), () =>
+        {
+            if (jump > 0) return Open(selected);
+            viewport.ChangeView(null, viewport.ScrollableHeight, null);
+            return Task.CompletedTask;
+        }, Link, Paper, 42);
+        down.HorizontalAlignment = HorizontalAlignment.Right;
+        down.VerticalAlignment = VerticalAlignment.Bottom;
+        down.Margin = new(0, 0, 15, 15);
+        down.Visibility = Visibility.Collapsed;
+        history.ViewChanged += async (_, e) =>
+        {
+            if (history != viewport) return;
+            double fromBottom = viewport.ScrollableHeight - viewport.VerticalOffset;
+            down.Visibility = fromBottom > 160 ? Visibility.Visible : Visibility.Collapsed;
+            if (!e.IsIntermediate && fromBottom < 5) await Run(Mark);
+        };
+        var middle = new Grid();
+        middle.Children.Add(history);
+        middle.Children.Add(down);
+        Chat.Children.Add(Column(1, header, middle, footer));
         DrawHeader();
         DrawMessages();
         Composer();
@@ -154,17 +186,40 @@ public sealed partial class MainPage
     {
         if (Room is not { } room) return;
         header.Children.Clear();
+        if (chosen.Count > 0) { SelectionBar(); return; }
         var back = Icon("\uE72B", T("Back"), () => { Back(); return Task.CompletedTask; });
-        if (Wide && thread == null && jump == 0) back.Visibility = Visibility.Collapsed;
-        var text = Stack(1, Label(Title(room), 17, Ink, true), Label(thread == null ? Kind(room) :
+        if (Wide && room.Str("type") != "saved" && thread == null && jump == 0) back.Visibility = Visibility.Collapsed;
+        var text = Stack(0, Label(Title(room), Wide ? 14 : 16, Ink, true), Label(thread == null ? Kind(room) :
             CommentCount(thread.Num("count")), 13, Soft));
-        var title = Row(1, Avatar(room, 42), text);
-        title.ColumnSpacing = 11;
-        var bar = Row(1, back, Tap(title, () => Details(room), 5, 0),
-            Icon("\uE721", T("Search"), () => Search(selected)),
-            Icon("\uE712", T("More"), () => Details(room)));
-        bar.Margin = new(Wide ? 14 : 5, 10, 10, 10);
-        var lines = Stack(0, bar);
+        var avatar = Avatar(room, 39);
+        if (Wide) avatar.Visibility = Visibility.Collapsed;
+        var title = Row(1, avatar, text);
+        title.ColumnSpacing = Wide ? 0 : 10;
+        var buttons = Across(0, Icon("\uE721", T("Search"), () => Search(selected)));
+        if (Wide) buttons.Children.Add(Icon("\uE8A0", T("Details"), () =>
+        {
+            if (Inspector.Visibility != Visibility.Visible) return Details(room);
+            HideInspector();
+            return Task.CompletedTask;
+        }));
+        buttons.Children.Add(Icon("\uE712", T("More"), () => RoomMenu(room, new Windows.Foundation.Point(ActualWidth - (Inspector.Visibility == Visibility.Visible ? Inspector.Width : 0) - 298, 50))));
+        var bar = Row(1, back, Tap(title, () => room.Str("type") == "saved" && messageLibrary ? SavedSources(room) : Details(room), 4, 0), buttons);
+        bar.Margin = new(Wide ? 12 : 2, 7, 5, 7);
+        var lines = Stack(0, bar, new Grid { Height = 1, Background = Paint(Line) });
+        string peer = room.Str("avatarName");
+        if (room.Str("type") == "direct" && peer.Length > 0 && !dismissedContacts.Contains(room.Id())
+            && !friends.Rows().Any(f => f.Str("username") == peer))
+        {
+            var add = Tap(Label(T("AddContact") + " · " + Title(room), 14, Link, true),
+                () => Change("friends", Obj(("username", peer))), 10, 9);
+            add.HorizontalContentAlignment = HorizontalAlignment.Center;
+            lines.Children.Add(Row(0, add, Icon("\uE711", T("Close"), () =>
+            {
+                dismissedContacts.Add(room.Id());
+                DrawHeader();
+                return Task.CompletedTask;
+            })));
+        }
         if (thread != null)
         {
             var actions = Across(6);
@@ -189,6 +244,39 @@ public sealed partial class MainPage
         }
         header.Children.Add(lines);
     }
+    private string ServiceColor => Dark ? "AA31495E" : Palette.Theme.Id == "classic" ? "8040683A" : "9955788B";
+
+    private Task RoomMenu(JsonObject room, Windows.Foundation.Point? anchor = null)
+    {
+        var panel = ContextActions(Title(room), anchor);
+        panel.Children.Add(MenuItem("\uE77B", T("Details"), () => Details(room)));
+        panel.Children.Add(MenuItem("\uE721", T("SearchInChat"), () => Search(room.Id())));
+        if (room.Str("type") != "saved")
+        {
+            RoomPreferences(panel, room);
+            if (room.Num("unread") > 0)
+                panel.Children.Add(MenuItem("\uE73E", T("MarkRead"), () =>
+                    Change($"rooms/{room.Id()}/read", Obj(("sequence", room.Num("latest"))))));
+        }
+        else if (messageLibrary)
+            panel.Children.Add(MenuItem("\uE8B7", T("ByChat"), () => SavedSources(room)));
+        return Task.CompletedTask;
+    }
+
+    private void RoomPreferences(StackPanel panel, JsonObject room)
+    {
+        foreach (var (key, icon, on, off) in new[] { ("muted", "\uE7ED", "Mute", "Unmute"),
+                     ("pinned", "\uE718", "PinChat", "Unpin"), ("archived", "\uE7B8", "Archive", "Unarchive") })
+        {
+            var active = room.Flag(key);
+            panel.Children.Add(MenuItem(icon, T(active ? off : on), async () =>
+            {
+                await Change($"rooms/{room.Id()}/preference", Obj(("key", key), ("value", !active)));
+                if (Inspector.Visibility == Visibility.Visible && Room is { } current) await Details(current);
+            }));
+        }
+    }
+
     private void DrawMessages(bool older = false)
     {
         if (Room is not { } room) return;
@@ -198,7 +286,7 @@ public sealed partial class MainPage
         timeline.Children.Clear();
         void Center(UIElement item)
         {
-            var label = Box(item, Dark ? "A0334B5C" : "9955788B", 16, 12, 4);
+            var label = Box(item, ServiceColor, 14, 11, 3);
             label.HorizontalAlignment = HorizontalAlignment.Center;
             label.Margin = new(0, 4, 0, 6);
             timeline.Children.Add(label);
@@ -214,7 +302,20 @@ public sealed partial class MainPage
                 string heading = DateLabel(day);
                 if (date != heading) { Center(Label(heading, 12, "FFFFFF", true)); date = heading; }
             }
-            timeline.Children.Add(Bubble(room, msg));
+            var bubble = Bubble(room, msg);
+            if (chosen.Count == 0 || msg.Flag("deleted")) timeline.Children.Add(bubble);
+            else
+            {
+                bool marked = chosen.Contains(msg.Seq());
+                bubble.IsHitTestVisible = false;
+                var mark = Glyph(marked ? "\uE73E" : "\uECCA", marked ? Link : Soft, 18);
+                var circle = Box(mark, Paper, 13);
+                circle.Height = circle.Width = 26;
+                circle.VerticalAlignment = VerticalAlignment.Center;
+                var row = Row(1, circle, bubble);
+                row.ColumnSpacing = 8;
+                timeline.Children.Add(Tap(row, () => SelectMessage(msg), 4, 3, marked ? "40" + Accent : "00000000"));
+            }
         }
         foreach (var item in outbox.Select(k => k.Value).OfType<JsonObject>().Where(m => m.Str("room") == Destination && m.Str("thread") == threadPath))
         {
@@ -223,7 +324,7 @@ public sealed partial class MainPage
             var note = item.Flag("failed") ? T("FailedRetry") : T("Pending");
             var waiting = Tap(Stack(3, Label(item.Str("text") + item.Str("name"), 15, Ink, wrap: true), Label(note, 12, Danger)),
                 () => Pending(item), 14, 8, Paper, 16);
-            waiting.MaxWidth = Math.Max(190, (ActualWidth - Sidebar.Width.Value) * .74);
+            waiting.MaxWidth = Math.Max(190, ChatWidth * .74);
             waiting.HorizontalAlignment = HorizontalAlignment.Right;
             timeline.Children.Add(waiting);
         }
@@ -242,7 +343,14 @@ public sealed partial class MainPage
         bool own = msg.Str("sender") == user;
         var box = Stack(3);
         if (!own && room.Str("type") != "direct") box.Children.Add(Label(msg.Str("sender"), 13, Link, true));
-        if (msg.Str("forwardedFrom") != "") box.Children.Add(Label(T("From") + msg.Str("forwardedFrom"), 13, Link));
+        if (msg.Str("forwardedFrom") != "")
+        {
+            var source = Chats.FirstOrDefault(r => r.Id() == msg.Str("savedFrom"));
+            if (source != null && msg.Num("savedSequence") > 0)
+                box.Children.Add(Tap(Label(T("From") + Title(source) + "  ↗", 13, Link, true),
+                    () => Open(source.Id(), msg.Num("savedSequence")), 1, 2));
+            else box.Children.Add(Label(T("From") + msg.Str("forwardedFrom"), 13, Link));
+        }
         if (msg.Num("replyTo") is > 0 and var quote)
         {
             var original = messages.Find(m => m.Seq() == quote);
@@ -263,8 +371,13 @@ public sealed partial class MainPage
             preview.Children.Add(Label(file.Str("name") + " · " + Math.Ceiling(file.Num("size") / 1024d) + " KB", 13, Link, true, true));
             box.Children.Add(Tap(preview, () => Download(msg), 4, 4));
         }
+        TextBlock? body = null;
         if (msg.Str("text") != "" || msg.Flag("deleted"))
-            box.Children.Add(Label(msg.Flag("deleted") ? Summary(msg) : msg.Str("text"), 16, msg.Flag("deleted") ? Soft : Ink, wrap: true));
+        {
+            body = Label(msg.Flag("deleted") ? Summary(msg) : msg.Str("text"), MessageSize,
+                msg.Flag("deleted") ? Soft : Ink, wrap: true);
+            box.Children.Add(body);
+        }
         if (!msg.Flag("deleted") && (msg.Flag("discussionRoot") || (thread == null && counts.ContainsKey(msg.Seq()))))
         {
             var info = counts.GetValueOrDefault(msg.Seq());
@@ -277,54 +390,147 @@ public sealed partial class MainPage
         if (own) meta.Children.Add(Glyph("\uE73E", Palette.Colors.Receipt, 12));
 
         meta.HorizontalAlignment = HorizontalAlignment.Right;
-        box.Children.Add(meta);
+        if (body != null && box.Children.Last() == body && body.Text.Length <= 32 && !body.Text.Contains('\n'))
+        {
+            box.Children.Remove(body);
+            var line = Row(0, body, meta);
+            line.ColumnSpacing = 12;
+            meta.VerticalAlignment = VerticalAlignment.Bottom;
+            box.Children.Add(line);
+        }
+        else box.Children.Add(meta);
+        if (msg["reactions"] is JsonArray reactions && reactions.Count > 0 && thread == null)
+        {
+            var badges = Across(4);
+            foreach (var item in reactions.Rows())
+            {
+                string symbol = item.Str("symbol");
+                bool mine = item.Flag("mine");
+                badges.Children.Add(Tap(Label(symbol + " " + item.Num("count"), 12, mine ? "FFFFFF" : Link),
+                    () => React(msg, symbol), 7, 3, mine ? Accent : "20" + Accent, 12));
+            }
+            box.Children.Add(HorizontalScroll(badges));
+        }
+        bool right = own && !(Wide && prefs.Flag("leftAlign"));
         string color = own ? Palette.Colors.Outgoing : Paper;
-        var b = Tap(box, () => Actions(msg), 13, 7, msg.Seq() == jump ? Dark ? "55492B" : "FFF0B7" : color, 17);
-        b.CornerRadius = own ? new(17, 17, 4, 17) : new(17, 17, 17, 4);
-        b.MaxWidth = Math.Clamp((ActualWidth - Sidebar.Width.Value) * (Wide ? .72 : .82), 160, 570);
-        b.HorizontalAlignment = own ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        b.RightTapped += (_, e) => { e.Handled = true; _ = Actions(msg); };
+        bool quickReact = prefs.Flag("doubleReact") && messageLibrary && thread == null && !msg.Flag("deleted");
+        bool quickReply = (prefs.Flag("doubleReply") || messageLibrary && !quickReact) && CanSend && !msg.Flag("deleted");
+        var b = Tap(box, () => Wide || quickReact || quickReply ? Task.CompletedTask : Actions(msg), 11, 6,
+            msg.Seq() == jump ? Dark ? "55492B" : "FFF0B7" : color, 14);
+        if (quickReply || quickReact || Wide)
+        {
+            b.DoubleTapped += (_, e) =>
+            {
+                e.Handled = true;
+                if (quickReact) _ = Run(() => React(msg, "❤️"));
+                else if (CanSend && !msg.Flag("deleted")) _ = Run(() => Quote(msg, false));
+            };
+            b.KeyDown += (_, e) =>
+            {
+                if (e.Key == VirtualKey.Enter) { e.Handled = true; _ = Actions(msg); }
+            };
+        }
+        b.CornerRadius = right ? new(14, 14, 3, 14) : new(14, 14, 14, 3);
+        b.MaxWidth = Math.Clamp(ChatWidth * (Wide ? .68 : .79), 156, 540);
+        b.HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        if (!Wide && CanSend && !msg.Flag("deleted")) Swipe(b, () => Quote(msg, false));
+        b.RightTapped += (_, e) => { e.Handled = true; _ = Actions(msg, e.GetPosition(Safe)); };
         b.Holding += (_, e) => { if (e.HoldingState == Microsoft.UI.Input.HoldingState.Started) { e.Handled = true; _ = Actions(msg); } };
-        return b;
+        if (right || !Wide) return b;
+        var avatar = own ? AccountAvatar(33) : room.Str("type") == "direct" ? Avatar(room, 33) : Initial(msg.Str("sender"), 33);
+        avatar.VerticalAlignment = VerticalAlignment.Bottom;
+        var row = Row(1, avatar, b);
+        row.ColumnSpacing = 8;
+        return row;
     }
 
-    private Task Actions(JsonObject msg)
+    private static ScrollViewer HorizontalScroll(UIElement content) => new()
+    {
+        Content = content,
+        HorizontalScrollMode = ScrollMode.Enabled,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+        VerticalScrollMode = ScrollMode.Disabled,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
+    };
+
+    private async Task React(JsonObject msg, string symbol)
+    {
+        var current = msg["reactions"].Rows().FirstOrDefault(r => r.Flag("mine"));
+        string next = current.Str("symbol") == symbol ? "" : symbol;
+        var source = api;
+        await source.Call(MessagePath(msg) + "/reaction", Obj(("symbol", next)), "PUT");
+        if (source != api || selected != msg.Str("roomId")) return;
+        await Close();
+        await Fetch();
+    }
+
+    private Task Actions(JsonObject msg, Windows.Foundation.Point? position = null)
     {
         if (msg.Flag("deleted") || Room is not { } room) return Task.CompletedTask;
-        var box = Show(msg.Str("sender") + "  ·  " + msg.Stamp());
-        var preview = Label(Summary(msg), 15, Soft, wrap: true);
-        preview.MaxLines = 4;
-        box.Children.Add(preview);
+        var box = ContextActions(msg.Str("sender") + "  ·  " + msg.Stamp(), position);
+        if (messageLibrary && thread == null)
+        {
+            var bar = Across(3);
+            bar.HorizontalAlignment = HorizontalAlignment.Center;
+            foreach (var symbol in new[] { "👍", "❤️", "😂", "🔥", "👏", "🎉" })
+            {
+                var chosen = msg["reactions"].Rows().Any(r => r.Flag("mine") && r.Str("symbol") == symbol);
+                var item = Tap(Label(symbol, 22, chosen ? "FFFFFF" : Ink), () => React(msg, symbol), 7, 5,
+                    chosen ? Accent : "00000000", 21);
+                bar.Children.Add(item);
+            }
+            box.Children.Add(bar);
+            box.Children.Add(Divider());
+        }
         var path = MessagePath(msg);
         bool channel = thread == null && room.Str("type") == "channel";
         bool own = msg.Str("sender") == user;
-        if (CanSend) box.Children.Add(Option("\uE97A", T("Reply"), () => Quote(msg, false)));
-        if (msg.Str("text") != "") box.Children.Add(Option("\uE8C8", T("Copy"), async () =>
+        if (CanSend) box.Children.Add(MenuItem("\uE97A", T("Reply"), () => Quote(msg, false)));
+        if (msg.Str("text") != "") box.Children.Add(MenuItem("\uE8C8", T("Copy"), async () =>
         {
             var data = new DataPackage();
             data.SetText(msg.Str("text"));
             Clipboard.SetContent(data);
             await Close();
         }));
-        if (msg["attachment"] != null) box.Children.Add(Option("\uE896", T("Download"), () => Download(msg)));
-        box.Children.Add(Option("\uE72A", T("Forward"), () => ForwardTo(msg)));
-        box.Children.Add(Option("\uE734", T("Bookmark"), async () => await Forward(msg, (await api.Call("saved", Obj())).Id())));
+        if (msg["attachment"] != null) box.Children.Add(MenuItem("\uE896", T("Download"), () => Download(msg)));
+        box.Children.Add(MenuItem("\uE72A", T("Forward"), () => ForwardTo(msg)));
+        if (room.Str("type") != "saved") box.Children.Add(MenuItem("\uE734", T("Bookmark"), () => SaveMessage(msg)));
         if (thread == null && (channel ? Right(room, 8) : room.Flag("canPost")))
         {
             bool pinned = room.Num("pinnedMessage") == msg.Seq();
-            box.Children.Add(Option("\uE718", pinned ? T("Unpin") : T("Pin"), () => Change(path + "/pin", Obj(("value", !pinned)))));
+            box.Children.Add(MenuItem("\uE718", pinned ? T("Unpin") : T("Pin"), () => Change(path + "/pin", Obj(("value", !pinned)))));
         }
+        box.Children.Add(MenuItem("\uE762", T("SelectMessage"), () => SelectMessage(msg)));
         if (channel ? Right(room, 2) : own)
-            box.Children.Add(Option("\uE70F", T("Edit"), () => Quote(msg, true)));
+            box.Children.Add(MenuItem("\uE70F", T("Edit"), () => Quote(msg, true)));
         if (channel ? Right(room, 4) : own || room.Flag("canModerate"))
-            box.Children.Add(Option("\uE74D", T("Delete"), () => Ask(T("DeleteMessage"), () => Change(path + "/delete", Obj())), danger: true));
+            box.Children.Add(MenuItem("\uE74D", T("Delete"), () => Ask(T("DeleteMessage"), () => Change(path + "/delete", Obj())), danger: true));
         return Task.CompletedTask;
     }
-    private Task ForwardTo(JsonObject msg)
+    private Task ForwardTo(JsonObject msg) => ChooseDestination(id => Forward(msg, id), () => SaveMessage(msg));
+
+    private Task ChooseDestination(Func<string, Task> forward, Func<Task> save)
     {
-        var box = Show(T("ForwardTo"));
-        foreach (var r in rooms.Rows().Where(r => r.Flag("canPost")))
-            box.Children.Add(Option("\uE8BD", Title(r), () => Forward(msg, r.Id())));
+        var box = Show(T("ForwardTo"), dense: true);
+        var query = Input(T("Search"));
+        query.Margin = new(14, 8, 14, 8);
+        box.Children.Add(query);
+        if (Room.Str("type") != "saved") box.Children.Add(MenuItem("\uE734", T("SavedMessages"), save));
+        var targets = Stack(0);
+        void Filter()
+        {
+            targets.Children.Clear();
+            foreach (var r in Chats.Where(r => r.Flag("canPost") && Title(r).Contains(query.Text.Trim(), StringComparison.OrdinalIgnoreCase)))
+            {
+                var line = Row(1, Avatar(r, 36), Label(Title(r), 14, Ink, true));
+                line.ColumnSpacing = 12;
+                targets.Children.Add(Tap(line, () => forward(r.Id()), 16, 7, radius: 0));
+            }
+        }
+        Filter();
+        query.TextChanged += (_, _) => Filter();
+        box.Children.Add(targets);
         return Task.CompletedTask;
     }
     private async Task Forward(JsonObject msg, string target)

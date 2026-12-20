@@ -7,6 +7,12 @@ internal sealed record ChatTheme(string Id, string LabelKey, string Accent, Chat
 {
     public static readonly ChatTheme[] All =
     [
+        new("classic", "Classic", "419FD9",
+            new("FFFFFF","F1F1F1","E6E6E6","161B20","8D989F","138BCE","9ACB93","EFFDDE","58A34B","224E33"),
+            new("17212B","242F3D","101921","F5F5F5","94A3B3","65B9F3","0E1621","2B5278","77CAED","7398B4")),
+        new("midnight", "Midnight", "52A897",
+            new("FFFFFF","F1F5F4","DFEAE9","1D3034","708D8C","29897A","C6E5DC","C1F1DC","357666","275652"),
+            new("222D33","2C3A42","1B242A","F7FAFA","A2B7BC","72C7B7","172127","38514D","8ED4C1","7BA59A")),
         new("sky", "ThemeSky", "2086C2",
             new("FFFFFF","F0F4F7","E3EBF0","182B3B","647C8D","1475AC","DCECF3","D9F9CE","377452","49778B"),
             new("172533","233648","32485A","F0F6FC","A3B7C9","70C7FF","0F1C29","215651","8DD8CA","86B2C6")),

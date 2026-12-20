@@ -7,12 +7,15 @@
      <Grid.ColumnDefinitions>
        <ColumnDefinition x:Name="Sidebar" Width="330"/>
        <ColumnDefinition Width="*"/>
+       <ColumnDefinition Width="Auto"/>
      </Grid.ColumnDefinitions>
      <Grid x:Name="Rail" BorderThickness="0,0,1,0"/>
+     <Grid x:Name="RailGrip" Width="6" Background="Transparent" HorizontalAlignment="Right" Visibility="Collapsed"/>
      <Grid x:Name="Conversation" Grid.Column="1">
        <Canvas x:Name="Wallpaper" IsHitTestVisible="False" />
        <Grid x:Name="Chat"/>
      </Grid>
+     <Grid x:Name="Inspector" Grid.Column="2" Width="308" Visibility="Collapsed" BorderThickness="1,0,0,0"/>
    </Grid>
    <Grid x:Name="Access" Visibility="Collapsed"/>
    <Grid x:Name="Overlay" Visibility="Collapsed">

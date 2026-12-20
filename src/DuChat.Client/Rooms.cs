@@ -4,11 +4,16 @@ namespace DuChat.Client;
 public sealed partial class MainPage
 {
     private StackPanel list = null!, tabs = null!;
-    private TextBlock connection = null!;
+    private TextBox search = null!;
     private bool archive;
+    private IEnumerable<JsonObject> Chats => rooms.Rows().Where(r => r.Str("type") != "saved");
+    private JsonObject? SavedRoom => rooms.Rows().FirstOrDefault(r => r.Str("type") == "saved");
+
+    private Task OpenSaved() => SavedRoom is { } saved ? Open(saved.Id()) : Create("saved", Obj());
+
     private void Status()
     {
-        connection.Text = !api.Online ? T("Connecting") : "DuChat";
+        search.PlaceholderText = api.Online ? T("Search") : T("Connecting");
     }
     private static string Title(JsonObject r) => r.Str("type") == "saved" ? T("SavedMessages") : r.Str("title");
     private static string Kind(JsonObject r) => r.Str("type") switch
@@ -35,17 +40,31 @@ public sealed partial class MainPage
     private void BuildRail()
     {
         Rail.Children.Clear();
-        connection = Label("DuChat", 21, Ink, true);
-        var top = Row(1, Icon("\uE700", T("Menu"), Menu), connection,
-            Icon("\uE77B", T("ContactsShortcut"), Contacts, friends.Rows().Any(f => f.Str("state") == "incoming") ? Danger : Soft),
-            Icon("\uE70F", T("NewChat"), NewChat, Link));
+        search = Input(T("Search"), filter);
+        search.MinHeight = 0;
+        search.Height = Wide ? 35 : 41;
+        search.FontSize = Wide ? 13 : 15;
+        search.Background = Paint("00000000");
+        search.Padding = new(14, 4, 3, 4);
+        search.CornerRadius = new(21);
+        var add = Icon("\uE710", T("NewChat"), NewChat, Soft, size: Wide ? 34 : 41);
+        var field = Box(Row(0, search, add), Field, 22);
+        field.VerticalAlignment = VerticalAlignment.Center;
+        var menu = Icon("\uE700", T("Menu"), Menu,
+            friends.Rows().Any(f => f.Str("state") == "incoming") ? Link : Soft, size: Wide ? 40 : 44);
+        var top = Row(1, menu, field);
         top.ColumnSpacing = 6;
-        var search = Input(T("SearchChatsAndMessages"), filter);
-        search.CornerRadius = new(22);
-        search.TextChanged += (_, _) => { filter = search.Text.Trim(); DrawList(); };
+        top.Margin = new(6, 6, 11, 6);
+        var owner = search;
+        search.TextChanged += (_, _) =>
+        {
+            if (owner != search || !signedIn) return;
+            filter = owner.Text.Trim();
+            DrawList();
+        };
         search.KeyDown += async (_, e) =>
         {
-            if (e.Key == VirtualKey.Enter && filter != "") { e.Handled = true; await Run(() => Search("", filter)); }
+            if (e.Key == VirtualKey.Enter && filter != "") { e.Handled = true; await Run(() => InlineResults(list, filter, 0)); }
         };
         tabs = Across(2);
         var strip = new ScrollViewer
@@ -56,10 +75,9 @@ public sealed partial class MainPage
             VerticalScrollMode = ScrollMode.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
-        var header = Stack(9, top, search, strip);
-        header.Margin = new(12, 10, 12, 0);
+        var header = Stack(0, top, strip);
         list = Stack(0);
-        Rail.Children.Add(Column(2, header, Box(new Grid { Height = 1 }, Line), Scroll(list)));
+        Rail.Children.Add(Column(1, header, Scroll(list)));
         Status();
         DrawList();
     }
@@ -71,7 +89,7 @@ public sealed partial class MainPage
         list.Children.Clear();
         var folders = settings["folders"].Rows().ToList();
         if (folder != "" && folder != "*" && !folders.Any(f => f.Str("name") == folder)) folder = "";
-        JsonObject? rule = folder == "*" ? Obj(("kind", "unread")) : folders.FirstOrDefault(f => f.Str("name") == folder);
+        var rule = ActiveFolder();
         void Tab(string key, string title, bool archived = false)
         {
             bool on = archive == archived && folder == key;
@@ -84,13 +102,16 @@ public sealed partial class MainPage
             }, 10, 0);
             tabs.Children.Add(button);
         }
+        tabs.Visibility = archive || folder != "" || folders.Count > 0 || prefs.Flag("showTabs")
+            ? Visibility.Visible : Visibility.Collapsed;
+        tabs.Margin = tabs.Visibility == Visibility.Visible ? new(4, 5, 0, 0) : new(0);
         Tab("", T("AllChats"));
         Tab("*", T("Unread"));
         foreach (var f in folders) Tab(f.Str("name"), f.Str("name"));
         Tab("", T("Archived"), true);
-        if (filter != "") list.Children.Add(Option("\uE721", T("SearchMessages"), () => Search("", filter), filter));
-        var visible = rooms.Rows().Where(r => (filter.Length > 0
-            ? (Title(r) + " " + r.Str("avatarName") + " " + r.Str("preview")).Contains(filter, StringComparison.OrdinalIgnoreCase)
+        if (filter.Length > 0) tabs.Visibility = Visibility.Collapsed;
+        var visible = Chats.Where(r => (filter.Length > 0
+            ? (Title(r) + " " + r.Str("avatarName")).Contains(filter, StringComparison.OrdinalIgnoreCase)
             : r.Flag("archived") == archive && Matches(r, rule))).OrderByDescending(r => r.Flag("pinned"));
         foreach (var room in visible)
         {
@@ -99,23 +120,53 @@ public sealed partial class MainPage
             var subtle = on ? "EEFFFFFF" : Soft;
             var preview = room.Flag("previewDeleted") ? T("DeletedMessage") : room.Str("preview");
             if (drafts.TryGetValue(room.Id(), out var draft) && draft != "") preview = T("Draft") + draft;
-            var top = Row(0, Label(Title(room), 16, primary, true), Label(room.Stamp("lastSent"), 12, subtle));
-            top.ColumnSpacing = 6;
+            var kind = room.Str("type") switch { "group" => "\uE716", "channel" => "\uE789", _ => "" };
+            var title = Label(Title(room), Wide ? 13 : 15, primary, true);
+            var prefix = Across(0);
+            if (kind.Length > 0) prefix.Children.Add(Glyph(kind, primary, 13));
+            var stamp = DateTimeOffset.TryParse(room.Str("lastSent"), out var sent)
+                ? sent.LocalDateTime.ToString(sent.LocalDateTime.Date == DateTime.Today ? "HH:mm" : "yyyy/M/d", Culture) : "";
+            var top = Row(1, prefix, title, Label(stamp, 12, subtle));
+            if (kind.Length == 0) prefix.Visibility = Visibility.Collapsed;
+            top.ColumnSpacing = 4;
             var badges = Across(5);
             if (room.Flag("muted")) badges.Children.Add(Glyph("\uE74F", subtle, 13));
             var n = room.Num("unread");
-            if (n > 0) badges.Children.Add(Box(Label(n > 99 ? "99+" : n.ToString(), 12, on ? Accent : "FFFFFF", true),
+            if (n > 0) badges.Children.Add(Box(Label(n.ToString(), 12, on ? Accent : "FFFFFF", true),
                 on ? "FFFFFF" : room.Flag("muted") ? Soft : Accent, 13, 7, 1));
             else if (room.Flag("pinned")) badges.Children.Add(Glyph("\uE718", subtle, 14));
-            var bottom = Row(0, Label(preview.Length == 0 ? Kind(room) : preview.Replace('\n', ' '), 14, subtle), badges);
+            var bottom = Row(0, Label(preview.Length == 0 ? Kind(room) : preview.Replace('\n', ' '), Wide ? 13 : 14, subtle), badges);
             bottom.ColumnSpacing = 6;
-            var lines = Stack(4, top, bottom);
+            var lines = Stack(Wide ? 3 : 4, top, bottom);
             lines.VerticalAlignment = VerticalAlignment.Center;
-            var row = Row(1, Avatar(room, 50), lines);
-            row.ColumnSpacing = 12;
-            var entry = Tap(row, () => Open(room.Id()), 15, 11, on ? Accent : "00000000", 0);
-            entry.RightTapped += (_, e) => { e.Handled = true; _ = Details(room); };
+            var row = Row(1, Avatar(room, Wide ? 46 : 52), lines);
+            row.ColumnSpacing = Wide ? 12 : 14;
+            var entry = Tap(row, () => Open(room.Id()), Wide ? 9 : 12, 8, on ? Accent : "00000000", 0);
+            entry.RightTapped += (_, e) => { e.Handled = true; _ = RoomMenu(room, e.GetPosition(Safe)); };
+            entry.Holding += (_, e) =>
+            {
+                if (e.HoldingState == Microsoft.UI.Input.HoldingState.Started)
+                {
+                    e.Handled = true;
+                    _ = RoomMenu(room, e.GetPosition(Safe));
+                }
+            };
+            if (!Wide && folders.Count == 0)
+                Swipe(entry, () => Change($"rooms/{room.Id()}/preference",
+                    Obj(("key", "archived"), ("value", !room.Flag("archived")))));
             list.Children.Add(entry);
+        }
+        if (filter.Length > 0)
+        {
+            inlineHits = null;
+            _ = Run(() => InlineResults(list, filter, 0, true));
+            return;
+        }
+        searchRevision++;
+        if (!archive && folder == "" && Chats.Any(r => r.Flag("archived")))
+        {
+            var archived = Chats.Where(r => r.Flag("archived")).ToArray();
+            list.Children.Insert(0, MenuItem("\uE7B8", T("Archived"), () => FilterChats("", true), archived.Length.ToString()));
         }
         if (list.Children.Count == 0)
         {
@@ -127,28 +178,87 @@ public sealed partial class MainPage
         }
     }
 
+    private string AccountName => settings["profile"].Str("displayName") is { Length: > 0 } name ? name : user;
+    private Border AccountAvatar(int size) => Avatar(Obj(("title", AccountName), ("avatarName", user),
+        ("avatarVersion", settings["profile"].Str("avatarVersion"))), size);
+
+    private static Grid Divider(double height = 1) => new()
+    {
+        Height = height, Background = Paint(height == 1 ? Line : Field), Margin = new(0, 6, 0, 6)
+    };
+
+    private Button MenuItem(string glyph, string text, Func<Task> action, string? hint = null, bool danger = false)
+    {
+        var color = danger ? Danger : Ink;
+        var end = Label(hint ?? "", 13, Link);
+        end.MaxWidth = 116;
+        var row = Row(1, Glyph(glyph, color, 18), Label(text, 14, color, wrap: true), end);
+        row.ColumnSpacing = 17;
+        var button = Tap(row, action, 21, 6, radius: 0);
+        button.MinHeight = Wide ? 40 : 48;
+        return button;
+    }
+
     private Task Menu()
     {
-        var box = Show("DuChat", true);
-        var profile = settings["profile"];
-        var name = profile.Str("displayName") == "" ? user : profile.Str("displayName");
-        var intro = Row(1, Avatar(Obj(("title", name), ("avatarName", user), ("avatarVersion", profile.Str("avatarVersion"))), 54),
-            Stack(3, Label(name, 18, Ink, true), Label("@" + user, 14, Soft)));
-        intro.ColumnSpacing = 14;
-        box.Children.Add(Tap(intro, Profile));
+        ResetPopup();
+        choosingLanguage = renderingAppearance = false;
+        sheetBack = null;
+        drawer = true;
+        Sheet.Children.Clear();
+        Sheet.HorizontalAlignment = HorizontalAlignment.Left;
+        Sheet.Background = Paint(Paper);
+        Scrim.Background = Paint("80000000");
+        ResizeSheet();
+        var avatar = AccountAvatar(48);
+        avatar.HorizontalAlignment = HorizontalAlignment.Left;
+        avatar.Margin = new(0, 0, 0, 11);
+        var profile = Stack(1, avatar, Label(AccountName, 14, Ink, true), Label("@" + user, 13, Link));
+        var rows = Stack(0, Tap(profile, Profile, 23, 15, radius: 0), Divider(),
+            MenuItem("\uE77B", T("MyProfile"), Profile),
+            MenuItem("\uE70F", T("NewChat"), NewChat), Divider(),
+            MenuItem("\uE716", T("NewGroup"), () => NewSpace("group")),
+            MenuItem("\uE789", T("NewChannel"), () => NewSpace("channel")),
+            MenuItem("\uE8FA", T("Contacts"), Contacts, friends.Rows().Count(f => f.Str("state") == "incoming") is > 0 and var n ? n.ToString() : ""),
+            MenuItem("\uE774", T("BrowseChannels"), Channels),
+            MenuItem("\uE734", T("SavedMessages"), OpenSaved),
+            MenuItem("\uE7B8", T("Archived"), () => FilterChats("", true)),
+            MenuItem("\uE8B7", T("Unread"), () => FilterChats("*", false)),
+            MenuItem("\uE713", T("Settings"), Settings));
+        var toggle = new ToggleSwitch { IsOn = Dark, OnContent = "", OffContent = "", MinWidth = 0, Width = 48 };
+        async Task Night()
+        {
+            prefs["mode"] = Dark ? "light" : "dark";
+            ApplyTheme();
+            await Menu();
+            await Device.Save("preferences", prefs.ToJsonString());
+        }
+        toggle.Toggled += async (_, _) => { if (toggle.IsOn != Dark) await Run(Night); };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, T("NightMode"));
+        var night = Row(0, MenuItem("\uE708", T("NightMode"), Night), toggle);
+        night.Margin = new(0, 0, 14, 0);
+        rows.Children.Add(night);
 #if !__WASM__
-        box.Children.Add(Option("\uE772", T("PersonalMode"), StartPersonal, T("NoServer")));
+        rows.Children.Add(Divider());
+        rows.Children.Add(MenuItem("\uE772", T("PersonalMode"), StartPersonal));
 #endif
-        box.Children.Add(Option("\uE710", T("NewChat"), NewChat));
-        box.Children.Add(Option("\uE716", T("Contacts"), Contacts));
-        box.Children.Add(Option("\uE789", T("BrowseChannels"), Channels));
-        box.Children.Add(Option("\uE734", T("SavedMessages"), () => Create("saved", Obj())));
-        box.Children.Add(Option("\uE8B7", T("ChatFolders"), Folders));
-        box.Children.Add(Option("\uE790", T("AppearanceAndLanguage"), Appearance, LanguageName));
-        box.Children.Add(Option("\uE713", T("Settings"), Settings));
-        box.Children.Add(Option("\uE72C", T("Sync"), async () => { await Close(); await Refresh(true); await Drain(); }, api.Origin.Authority));
+        var about = Stack(1, Label("DuChat", 13, Soft, true), Label(api.Origin.Authority, 12, Soft));
+        about.Margin = new(23, 10, 12, 13);
+        sheetScroll = Scroll(rows);
+        Sheet.Children.Add(Column(0, sheetScroll, about));
+        Overlay.Visibility = Visibility.Visible;
         return Task.CompletedTask;
     }
+
+    private async Task FilterChats(string key, bool archived)
+    {
+        await Close();
+        archive = archived;
+        folder = key;
+        filter = "";
+        BuildRail();
+    }
+
     private Task NewChat()
     {
         var box = Show(T("NewChat"));
@@ -192,31 +302,5 @@ public sealed partial class MainPage
             return Create(type switch { "channel" => "channels", "group" => "rooms", _ => "rooms/" + parent + "/topics" }, body);
         }));
         return Task.CompletedTask;
-    }
-    private async Task Search(string room, string term = "", int offset = 0)
-    {
-        var panel = Show(room == "" ? T("SearchAll") : T("SearchInChat"));
-        var input = Input(T("Keyword"), term);
-        panel.Children.Add(Row(0, input, Icon("\uE721", T("Search"), () => Search(room, input.Text), Link)));
-        input.KeyDown += async (_, e) => { if (e.Key == VirtualKey.Enter) await Run(() => Search(room, input.Text)); };
-        if (term.Trim() == "") return;
-        JsonNode hits;
-        try { hits = await api.Call("search?q=" + Escape(term) + "&offset=" + offset + (room != "" ? "&room=" + room : "")); }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            panel.Children.Add(Head(T("SearchOffline")));
-            var rows = snapshots.Where(p => room == "" || p.Key == room).SelectMany(p => p.Value.Rows())
-                .Where(m => !m.Flag("deleted") && Summary(m).Contains(term, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(m => m.Str("sentAt")).Skip(offset).Take(50);
-            hits = new JsonArray(rows.Select(m => m.DeepClone()).ToArray());
-        }
-        if (offset > 0) panel.Children.Add(Option("\uE70E", T("Previous"), () => Search(room, term, offset - 50)));
-        foreach (var hit in hits.Rows())
-        {
-            var chat = rooms.Rows().FirstOrDefault(r => r.Id() == hit.Str("roomId"));
-            if (chat != null) panel.Children.Add(Option("\uE8BD", Title(chat) + " · " + hit.Str("sender"), () => Open(chat.Id(), hit.Seq()), Summary(hit)));
-        }
-        if (!hits.Rows().Any()) panel.Children.Add(Head(T("NoMatches")));
-        if (hits.Rows().Count() == 50) panel.Children.Add(Option("\uE70D", T("NextPage"), () => Search(room, term, offset + 50)));
     }
 }

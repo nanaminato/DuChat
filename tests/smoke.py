@@ -109,22 +109,51 @@ def run(directory):
         carol(path, message("denied"), 404)
         bob(f"/rooms/{direct}/read", dict(sequence=1), 204)
         assert bob("/rooms")[0]["unread"] == 0
+        alice(f"/rooms/{direct}/preference", dict(key="archived", value=True))
         bob(path, message("reply", replyTo=1))
+        assert not alice("/rooms")[0]["archived"]
         assert alice(path)[1]["replyTo"] == 1
         alice(path + "/1/edit", dict(text="updated"))
         assert bob("/search?q=updated")[0]["edited"]
+        reaction = path + "/1/reaction"
+        carol(reaction, dict(symbol="👍"), 404, method="PUT")
+        bob(reaction, dict(symbol="other"), 400, method="PUT")
+        for participant in (alice, bob, bob):
+            participant(reaction, dict(symbol="👍"), 204, method="PUT")
+        assert alice(path)[0]["reactions"] == [dict(symbol="👍", count=2, mine=True)]
+        bob(reaction, dict(symbol="❤️"), 204, method="PUT")
+        assert len(alice(path)[0]["reactions"]) == 2
+        bob(reaction, dict(symbol=""), 204, method="PUT")
+        assert bob(path)[0]["reactions"] == [dict(symbol="👍", count=1, mine=False)]
         saved = bob("/saved", {})["id"]
         copied = bob(f"/rooms/{saved}/forward", dict(roomId=direct, sequence=1, clientId=str(uuid4())))
         assert copied["forwardedFrom"] == "alice" and copied["text"] == "updated"
+        assert copied["savedFrom"] == direct and copied["savedSequence"] == 1
+        assert bob("/saved/sources") == [dict(roomId=direct, count=1)]
+        assert not alice("/saved/sources")
+        origin = f"/search?q=&room={saved}&kind=saved&origin={direct}"
+        assert bob(origin)[0]["text"] == "updated" and not alice(origin)
+        forwarded = bob(f"/rooms/{direct}/forward", dict(roomId=saved, sequence=1, clientId=str(uuid4())))
+        assert not forwarded.get("savedFrom") and not forwarded.get("savedSequence")
         upload = (b'--test\r\nContent-Disposition: form-data; name="file"; filename="demo.txt"\r\n'
                   b'Content-Type: text/plain\r\n\r\ncontents\r\n--test--\r\n')
         file = alice("/attachments", upload, mime="multipart/form-data; boundary=test")
+        for key in ("muted", "archived"):
+            bob(f"/rooms/{direct}/preference", dict(key=key, value=True))
         entry = alice(path, message("", attachmentId=file["id"]))
+        assert next(r for r in bob("/rooms") if r["id"] == direct)["archived"]
+        for key in ("muted", "archived"):
+            bob(f"/rooms/{direct}/preference", dict(key=key, value=False))
         download = f"{path}/{entry['sequence']}/attachment"
         assert bob(download) == b"contents"
+        assert bob(f"/search?q=&room={direct}&kind=files")[0]["attachment"]["name"] == "demo.txt"
+        assert not carol(f"/search?q=&room={direct}&kind=files")
+        assert not alice(f"/search?q=&room={direct}&kind=media")
+        assert not bob(f"/search?q=&room={direct}&kind=links")
         carol(download, status=404)
         bob(path + "/2/delete", {})
         assert alice(path)[1]["deleted"]
+        bob(path + "/2/reaction", dict(symbol="👍"), 404, method="PUT")
         alice(f"/rooms/{direct}/preference", dict(key="pinned", value=True))
         assert next(r for r in alice("/rooms") if r["id"] == direct)["pinned"]
         folders = [dict(name="People", kind="direct", include=[direct], exclude=[])]

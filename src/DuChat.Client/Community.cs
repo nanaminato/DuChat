@@ -40,24 +40,35 @@ public sealed partial class MainPage
 
     private async Task Details(JsonObject room)
     {
-        var box = Show(Title(room));
         var id = room.Id();
-        box.Children.Add(Head(Kind(room)));
-        box.Children.Add(Option("\uE721", T("SearchMessages"), () => Search(id)));
-        void Preference(string key, string glyph, string off, string on)
+        var box = selected == id ? Panel(T("Details")) : Show(T("Details"), dense: true);
+        var profile = Row(1, Avatar(room, 68), Stack(3, Label(Title(room), 16, Ink, true, true), Label(Kind(room), 13, Soft)));
+        profile.ColumnSpacing = 15;
+        profile.Margin = new(18, 18, 18, 12);
+        box.Children.Add(profile);
+        box.Children.Add(Divider(7));
+        box.Children.Add(MenuItem("\uE721", T("SearchMessages"), () => Search(id)));
+        if (messageLibrary && selected == id)
         {
-            bool value = room.Flag(key);
-            box.Children.Add(Option(glyph, value ? on : off, () => Change($"rooms/{id}/preference", Obj(("key", key), ("value", !value)))));
+            if (room.Str("type") == "saved")
+                box.Children.Add(MenuItem("\uE8B7", T("ByChat"), () => SavedSources(room)));
+            else if (SavedRoom is { } saved)
+                box.Children.Add(MenuItem("\uE734", T("SavedFromChat"), () => Library(saved, "saved", Title(room), id)));
+            box.Children.Add(MenuItem("\uE91B", T("SharedPhotos"), () => Library(room, "media", T("SharedPhotos"))));
+            box.Children.Add(MenuItem("\uE8A5", T("SharedFiles"), () => Library(room, "files", T("SharedFiles"))));
+            box.Children.Add(MenuItem("\uE71B", T("SharedLinks"), () => Library(room, "links", T("SharedLinks"))));
         }
-        Preference("pinned", "\uE718", T("PinChat"), T("Unpin"));
-        Preference("muted", "\uE7ED", T("Mute"), T("Unmute"));
-        Preference("archived", "\uE7B8", T("Archive"), T("Unarchive"));
+        if (room.Str("type") == "saved") return;
+        box.Children.Add(Divider(7));
+        RoomPreferences(box, room);
+        box.Children.Add(Divider(7));
         switch (room.Str("type"))
         {
             case "direct":
                 var name = room.Str("avatarName");
-                box.Children.Add(Option("\uE8FA", T("AddContact"), () => Change("friends", Obj(("username", name)))));
-                box.Children.Add(Option("\uE8D0", T("BlockUser"), () => Block(name, true), danger: true));
+                if (!friends.Rows().Any(f => f.Str("username") == name))
+                    box.Children.Add(MenuItem("\uE8FA", T("AddContact"), () => Change("friends", Obj(("username", name)))));
+                box.Children.Add(MenuItem("\uE8D0", T("BlockUser"), () => Block(name, true), danger: true));
                 break;
             case "topic":
                 box.Children.Add(Option("\uE716", T("ParentGroup"), () => Open(room.Str("parentId"))));

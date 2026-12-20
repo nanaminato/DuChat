@@ -41,13 +41,27 @@ public sealed partial class MainPage
         var field = input = Input(T("Message"), editing > 0 ? quote.Str("text") : drafts.GetValueOrDefault(key, ""), 4000);
         field.Background = Paint(Paper);
         field.AcceptsReturn = true;
+        field.MinHeight = 38;
+        field.FontSize = Wide ? 14 : 16;
+        field.Padding = new(5, 8, 5, 7);
         field.TextWrapping = TextWrapping.Wrap;
         field.MaxHeight = 132;
         field.TextChanged += (_, _) => { if (editing == 0 && input == field) drafts[key] = field.Text; };
-        field.KeyDown += async (_, e) =>
+        field.PreviewKeyDown += async (_, e) =>
         {
-            if (e.Key == VirtualKey.Enter && !OperatingSystem.IsAndroid() &&
-                !Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
+            static bool Down(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource
+                .GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+            if (e.Key == VirtualKey.Up && field.Text.Length == 0 && editing == 0 && reply == 0 && attachment == null &&
+                (thread != null || Room.Str("type") != "channel" || Room is { } room && Right(room, 2)) &&
+                messages.LastOrDefault(m => m.Str("sender") == user && !m.Flag("deleted") && m.Str("text") != "") is { } recent)
+            {
+                e.Handled = true;
+                await Run(() => Quote(recent, true));
+                input?.Select(input.Text.Length, 0);
+                return;
+            }
+            if (e.Key == VirtualKey.Enter && !OperatingSystem.IsAndroid() && !Down(VirtualKey.Shift)
+                && Down(VirtualKey.Control) == prefs.Flag("ctrlSend"))
             {
                 e.Handled = true;
                 await Run(Send);
@@ -59,8 +73,45 @@ public sealed partial class MainPage
             if (file != null && DraftKey == key) { attachment = file; Composer(); }
         });
         if (editing > 0) attach.Visibility = Visibility.Collapsed;
-        var row = Row(1, attach, field, Icon(editing > 0 ? "\uE73E" : "\uE724", T("Send"), Send, "FFFFFF", Accent, 42));
+        var emoji = emojiPanel = new Grid { Visibility = Visibility.Collapsed };
+        var picker = Icon("\uE899", T("Emoji"), () =>
+        {
+            emoji.Visibility = emoji.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            return Task.CompletedTask;
+        });
+        var send = Icon(editing > 0 ? "\uE73E" : "\uE724", T("Send"), Send, Link);
+        var row = Row(1, attach, field, picker, send);
         var stack = Stack(0);
+        var choices = Stack(1);
+        foreach (var group in new[] { "😀 😄 😂 😊 😍 🥰", "👍 👏 🙏 💪 👌 👋", "❤️ 🎉 🔥 ☕ 🌟 🎁" })
+        {
+            var strip = new Grid();
+            foreach (string symbol in group.Split(' '))
+            {
+                var text = new TextBlock { Text = symbol, FontSize = 21, FontFamily = Face,
+                    Foreground = Paint(Ink), HorizontalAlignment = HorizontalAlignment.Center };
+                var button = Tap(text, () =>
+                {
+                    int at = field.SelectionStart;
+                    var next = field.Text.Remove(at, field.SelectionLength).Insert(at, symbol);
+                    if (next.Length <= field.MaxLength)
+                    {
+                        field.Text = next;
+                        field.Focus(FocusState.Programmatic);
+                        field.Select(at + symbol.Length, 0);
+                    }
+                    emoji.Visibility = Visibility.Collapsed;
+                    return Task.CompletedTask;
+                }, 0, 5);
+                Grid.SetColumn(button, strip.ColumnDefinitions.Count);
+                strip.ColumnDefinitions.Add(new ColumnDefinition());
+                strip.Children.Add(button);
+            }
+            choices.Children.Add(strip);
+        }
+        choices.MaxWidth = 342;
+        emoji.Children.Add(choices);
+        stack.Children.Add(emoji);
         if (reply > 0 || editing > 0 || attachment != null)
         {
             string hint = (editing > 0 ? T("EditingPrefix") : reply > 0 ? T("ReplyPrefix") : "") +
@@ -71,9 +122,9 @@ public sealed partial class MainPage
             stack.Children.Add(line);
         }
         stack.Children.Add(row);
-        var area = Box(stack, Paper, 23, 5, 5);
-        double margin = Wide ? 26 : 9;
-        area.Margin = new(margin, 3, margin, Wide ? 19 : 9);
+        var area = Box(stack, Paper, 0, 4, Wide ? 3 : 6);
+        area.BorderThickness = new(0, 1, 0, 0);
+        area.BorderBrush = Paint(Line);
         footer.Children.Add(area);
     }
 

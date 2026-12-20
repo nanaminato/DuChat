@@ -10,6 +10,7 @@ public sealed partial class MainPage : Page
     private JsonNode rooms = new JsonArray(), settings = Obj(), friends = new JsonArray();
     private JsonObject prefs = Obj();
     private JsonObject? Room => rooms.Rows().FirstOrDefault(r => r.Id() == selected);
+    private bool messageLibrary;
     private bool Wide => ActualWidth >= 760;
     private readonly DispatcherTimer pulse = new() { Interval = TimeSpan.FromSeconds(12) };
     private DateTime last = DateTime.MinValue;
@@ -39,6 +40,8 @@ public sealed partial class MainPage : Page
             if (choosingLanguage) _ = ChooseLanguage();
             else if (renderingAppearance) _ = Appearance();
         };
+        EnableRailResize();
+        PreviewKeyDown += NavigationKey;
         KeyDown += (_, e) => { if (e.Key == VirtualKey.Escape) e.Handled = Back(); };
         pulse.Tick += async (_, _) =>
         {
@@ -123,7 +126,8 @@ public sealed partial class MainPage : Page
         Droid.MainActivity.Foreground?.ApplyBars();
 #endif
         Safe.Background = Rail.Background = Paint(Paper);
-        Rail.BorderBrush = Paint(Line);
+        Rail.BorderBrush = Inspector.BorderBrush = Paint(Line);
+        Inspector.Background = Paint(Paper);
         Conversation.Background = Paint(Wall);
         DrawWallpaper();
 #if !__WASM__
@@ -135,6 +139,7 @@ public sealed partial class MainPage : Page
             ? history.VerticalOffset : null;
         BuildRail();
         DrawRoom();
+        if (Inspector.Visibility == Visibility.Visible && Room != null) _ = Run(() => Details(Room));
         if (input != null && draft != null) input.Text = draft;
         if (offset.HasValue && history != null)
         {
@@ -205,6 +210,7 @@ public sealed partial class MainPage : Page
     private async Task Enter()
     {
         var me = await api.Call("me");
+        messageLibrary = me.Flag("messageLibrary");
         user = me.Str("name");
         api.BindAccount(me.Id());
         scope = Device.Scope(api.Origin + "/" + (me.Id() == "" ? user : me.Id()));
@@ -217,11 +223,14 @@ public sealed partial class MainPage : Page
         friends = await api.Call("friends");
         PurgeHistory();
         signedIn = true;
+        await LoadWallpaper();
+        DrawWallpaper();
         refreshLogin = null;
         await Close();
         Access.Children.Clear();
         Access.Visibility = Visibility.Collapsed;
         Shell.Visibility = Visibility.Visible;
+        Layout();
         BuildRail();
         DrawRoom();
         var source = api;
@@ -256,6 +265,7 @@ public sealed partial class MainPage : Page
 
     private async Task Reset()
     {
+        ResetNavigation();
         signedIn = false;
         pulse.Stop();
         await Close();
@@ -335,36 +345,20 @@ public sealed partial class MainPage : Page
         else await Mark();
     }
 
-    private void DrawWallpaper()
-    {
-        Wallpaper.Children.Clear();
-        if (prefs.Flag("plain")) return;
-        string[] icons = ["\uE724", "\uE789", "\uE734", "\uE722", "\uE8BD", "\uE706", "\uE73D", "\uE77B", "\uE899", "\uE90A", "\uE8B2", "\uE7C1"];
-        var random = new Random(71);
-        double spacing = Math.Max(87, Math.Sqrt(Wallpaper.ActualWidth * Wallpaper.ActualHeight / 150));
-        for (double y = 18, row = 0; y < Wallpaper.ActualHeight - 30; y += spacing * .9, row++)
-            for (double x = 18 + (row % 2) * spacing * .48; x < Wallpaper.ActualWidth - 40; x += spacing)
-            {
-                var shape = Glyph(icons[random.Next(icons.Length)], Palette.Colors.Pattern, random.Next(17, 29));
-                shape.Opacity = Dark ? .09 : .095;
-                shape.RenderTransformOrigin = new Windows.Foundation.Point(.5, .5);
-                shape.RenderTransform = new RotateTransform { Angle = random.Next(-36, 37) };
-                Canvas.SetLeft(shape, x + random.Next(-8, 9));
-                Canvas.SetTop(shape, y + random.Next(-8, 9));
-                Wallpaper.Children.Add(shape);
-            }
-    }
     private void Layout()
     {
 #if !__WASM__
         if (personal != null) { DrawPersonal(); return; }
 #endif
-        Sidebar.Width = new(Wide ? Math.Clamp(ActualWidth * .305, 305, 366) : selected == "" ? ActualWidth : 0);
+        if (ActualWidth < 1020) Inspector.Visibility = Visibility.Collapsed;
+        RailGrip.Visibility = Wide && signedIn ? Visibility.Visible : Visibility.Collapsed;
+        Sidebar.Width = new(Wide ? RailWidth : selected == "" ? ActualWidth : 0);
         Rail.Visibility = Wide || selected == "" ? Visibility.Visible : Visibility.Collapsed;
         Conversation.Visibility = Wide || selected != "" ? Visibility.Visible : Visibility.Collapsed;
-        Sheet.Width = Math.Min(ActualWidth, Sheet.HorizontalAlignment == HorizontalAlignment.Left ? 340 : 440);
+        ResizeSheet();
         if (signedIn && (wasWide != Wide || Math.Abs(oldWidth - ActualWidth) > 35))
         {
+            if (wasWide != Wide) BuildRail();
             wasWide = Wide;
             oldWidth = ActualWidth;
             DrawRoom();
@@ -374,7 +368,7 @@ public sealed partial class MainPage : Page
     private double oldWidth;
     internal bool Back()
     {
-        if (Overlay.Visibility == Visibility.Visible) { _ = Close(); return true; }
+        if (Overlay.Visibility == Visibility.Visible) { _ = Run(sheetBack ?? Close); return true; }
 #if !__WASM__
         if (personal != null)
         {
@@ -383,8 +377,9 @@ public sealed partial class MainPage : Page
             return true;
         }
 #endif
+        if (signedIn && CancelNavigation()) return true;
         if (selected != "") { _ = Run(() => Open(threadPath != "" || jump > 0 ? selected : "")); return true; }
-        if (signedIn && (filter != "" || folder != "")) { folder = filter = ""; BuildRail(); return true; }
+        if (signedIn && (archive || filter != "" || folder != "")) { archive = false; folder = filter = ""; BuildRail(); return true; }
         return false;
     }
 }

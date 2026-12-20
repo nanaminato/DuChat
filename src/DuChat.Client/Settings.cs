@@ -4,12 +4,68 @@ public sealed partial class MainPage
 {
     private Task Settings()
     {
-        var box = Show(T("Settings"));
-        box.Children.Add(Option("\uE77B", T("MyProfile"), Profile, "@" + user));
-        box.Children.Add(Option("\uE790", T("AppearanceAndLanguage"), Appearance));
-        box.Children.Add(Option("\uE8B7", T("ChatFolders"), Folders));
-        box.Children.Add(Option("\uE7F4", T("Notifications"), Notifications));
-        box.Children.Add(Option("\uE72E", T("PrivacyAndSecurity"), Privacy));
+        var searchButton = Icon("\uE721", T("Search"), SettingsList);
+        var box = Show(T("Settings"), dense: true, tools: [searchButton, Icon("\uE712", T("More"), Advanced)]);
+        var info = Stack(2, Label(AccountName, 17, Ink, true), Label("@" + user, 14, Link),
+            Label(api.Origin.Authority, 13, Soft));
+        var profile = Row(1, AccountAvatar(72), info, Glyph("\uE70F", Link, 17));
+        profile.ColumnSpacing = 16;
+        box.Children.Add(Tap(profile, Profile, 22, 10, radius: 0));
+        box.Children.Add(Divider(7));
+        AddSettings(box, "");
+        return Task.CompletedTask;
+    }
+
+    private Task SettingsList()
+    {
+        var box = Show(T("Settings"), back: Settings, dense: true);
+        var query = Input(T("Search"));
+        query.Margin = new(16, 10, 16, 8);
+        var results = Stack(0);
+        box.Children.Add(query);
+        box.Children.Add(results);
+        AddSettings(results, "");
+        query.TextChanged += (_, _) => { results.Children.Clear(); AddSettings(results, query.Text.Trim()); };
+        query.Loaded += (_, _) => query.Focus(FocusState.Programmatic);
+        return Task.CompletedTask;
+    }
+
+    private void AddSettings(StackPanel box, string query)
+    {
+        void Add(string icon, string text, Func<Task> action, string? hint = null)
+        {
+            if (text.Contains(query, StringComparison.OrdinalIgnoreCase))
+                box.Children.Add(MenuItem(icon, text, action, hint));
+        }
+        Add("\uE77B", T("MyProfile"), Profile);
+        Add("\uEA8F", T("Notifications"), Notifications);
+        Add("\uE72E", T("PrivacyAndSecurity"), Privacy);
+        Add("\uE8BD", T("ChatSettings"), Appearance);
+        Add("\uE8B7", T("ChatFolders"), Folders);
+        Add("\uE713", T("Advanced"), Advanced);
+        Add("\uE772", T("Devices"), Devices);
+        Add("\uE774", T("Language"), ChooseLanguage, LanguageName);
+        if (query.Length > 0)
+        {
+            Add("\uE790", T("Theme"), Appearance);
+            Add("\uE91B", T("ChatBackground"), Appearance);
+            Add("\uE7B8", T("Archived"), () => FilterChats("", true));
+            Add("\uE72C", T("Sync"), SyncNow);
+        }
+        if (box.Children.Count == 0) box.Children.Add(Head(T("NoMatches")));
+    }
+
+    private async Task SyncNow()
+    {
+        await Close();
+        await Refresh(true);
+        await Drain();
+    }
+
+    private Task Advanced()
+    {
+        var box = Show(T("Advanced"), back: Settings);
+        box.Children.Add(Option("\uE72C", T("Sync"), SyncNow, api.Origin.Authority));
         box.Children.Add(Option("\uE772", T("Devices"), Devices));
         box.Children.Add(Option("\uE8AB", T("LogOut"), () => Ask(outbox.Count == 0 ? T("SignOut")
             : T("DiscardPendingMessagesAndLogOut"), async () =>
@@ -22,7 +78,7 @@ public sealed partial class MainPage
     private Task Profile()
     {
         var p = settings["profile"];
-        var box = Show(T("MyProfile"));
+        var box = Show(T("MyProfile"), back: Settings);
         var name = Input(T("DisplayName"), p.Str("displayName"), 60);
         var bio = Input(T("Bio"), p.Str("bio"), 240);
         bio.TextWrapping = TextWrapping.Wrap;
@@ -48,7 +104,7 @@ public sealed partial class MainPage
 
     private Task Privacy()
     {
-        var box = Show(T("PrivacyAndSecurity"));
+        var box = Show(T("PrivacyAndSecurity"), back: Settings);
         var invites = Check(T("AllowGroupInvites"), settings["privacy"].Flag("groupInvites"));
         box.Children.Add(invites);
         box.Children.Add(Primary(T("Save"), () => Change("settings/privacy", Obj(("groupInvites", invites.IsChecked == true)))));
@@ -65,7 +121,7 @@ public sealed partial class MainPage
         () => Change("settings/blocks", Obj(("username", name.Trim()), ("blocked", value))));
     private async Task Blocks()
     {
-        var box = Show(T("BlockedAccounts"));
+        var box = Show(T("BlockedAccounts"), back: Privacy);
         var name = Input(T("BlockedUsername"), "", 32);
         box.Children.Add(Row(0, name, Icon("\uE710", T("Block"), () => Block(name.Text, true))));
         foreach (var entry in (await api.Call("settings/blocks")).Rows())
@@ -73,7 +129,7 @@ public sealed partial class MainPage
     }
     private async Task Devices()
     {
-        var box = Show(T("Devices"));
+        var box = Show(T("Devices"), back: Settings);
         box.Children.Add(Option("\uE8AB", T("SignOutOtherDevices"), () => Ask(T("RevokeAllOtherSessions"),
             () => Change("settings/devices/revoke-others", Obj())), danger: true));
         foreach (var entry in (await api.Call("settings/devices")).Rows())
@@ -87,7 +143,7 @@ public sealed partial class MainPage
 
     private Task Folders()
     {
-        var box = Show(T("Folders"));
+        var box = Show(T("Folders"), back: Settings);
         box.Children.Add(Option("\uE710", T("NewFolder"), () => EditFolder(null)));
         foreach (var item in settings["folders"].Rows())
             box.Children.Add(Option("\uE8B7", item.Str("name"), () => EditFolder(item)));
@@ -95,7 +151,7 @@ public sealed partial class MainPage
     }
     private Task EditFolder(JsonObject? item)
     {
-        var box = Show(T("EditFolder"));
+        var box = Show(T("EditFolder"), back: Folders);
         var name = Input(T("Name"), item.Str("name"), 30);
         box.Children.Add(name);
         string[] kinds = ["all", "unread", "direct", "group", "channel"];
@@ -122,7 +178,7 @@ public sealed partial class MainPage
         box.Children.Add(Primary(T("Save"), () => Save(false)));
         if (item != null) box.Children.Add(Option("\uE74D", T("RemoveFolder"), () => Ask(T("ConfirmRemoveFolder"), () => Save(true)), danger: true));
         box.Children.Add(Head(T("Exceptions")));
-        foreach (var r in rooms.Rows())
+        foreach (var r in Chats)
         {
             bool In(string key) => item?[key] is JsonArray ids && ids.Any(id => id?.ToString() == r.Id());
             var include = Check(T("Include"), In("include"));
@@ -137,7 +193,7 @@ public sealed partial class MainPage
 
     private async Task Notifications()
     {
-        var box = Show(T("Notifications"));
+        var box = Show(T("Notifications"), back: Settings);
         string[] keys = ["direct", "groups", "channels", "preview", "sound"];
         var labels = T("NotificationLabels").Split(',');
         var checks = keys.Select((k, i) => Check(labels[i], settings["notifications"].Flag(k))).ToArray();

@@ -52,7 +52,7 @@ async function test(browser) {
     }
     await choose(944, 445);
     await choose(1065, 243);
-    await choose(932, 338);
+    await choose(987, 338);
     const returning = response(api + 'me', 'GET', 45000);
     await page.reload();
     await returning;
@@ -65,18 +65,33 @@ async function test(browser) {
     await enter(500, 404, password);
     // Change appearance with both sign-in fields filled. A successful login checks retention.
     await choose(705, 562);
-    await choose(850, 338);
+    await choose(930, 338);
     await choose(1121, 31);
     assert.equal((await preferences()).theme, 'pine');
     const socket = page.waitForEvent('websocket', ws => ws.url().endsWith('/hubs/chat'));
     await page.mouse.click(570, 459);
     await socket;
     await page.waitForTimeout(950);
+    // A pinned saved room must remain accessible from the drawer only.
+    await choose(26, 26);
+    const savedHistory = response(api + 'rooms/' + process.env.TEST_SAVED + '/messages');
+    await choose(110, 417);
+    assert.equal((await (await savedHistory).json())[0].text, 'private note');
     const read = response(api + 'rooms/' + room + '/read', 'POST');
-    await page.mouse.click(130, 184);
+    await page.mouse.click(130, 83);
     assert.equal((await read).status(), 204);
     await page.waitForTimeout(600);
 
+    // The same open dialog becomes a single chat page on phones. Return to
+    // the list, reopen the room and ensure the active conversation survives resizing.
+    await page.setViewportSize({ width: 375, height: 760 });
+    await page.waitForTimeout(500);
+    await choose(22, 27);
+    const mobileHistory = response(messages);
+    await choose(112, 89);
+    assert.ok((await mobileHistory).ok());
+    await page.setViewportSize({ width: 1152, height: 760 });
+    await page.waitForTimeout(550);
     const peer = await browser.newContext();
     const send = (url, data) => peer.request.post(url, { data, headers: { 'X-DuChat': '1' } });
     assert.ok((await send(api + 'login', { name: 'sender', password })).ok());
@@ -92,9 +107,9 @@ async function test(browser) {
       assert.ok((await route.fetch()).ok());
       await route.abort('failed');
     });
-    await enter(635, 714, '只发一次');
+    await enter(635, 737, '只发一次');
     const retry = response(messages, 'POST', 28000);
-    await page.mouse.click(1102, 714);
+    await page.mouse.click(1127, 737);
     assert.ok((await retry).ok());
     assert.equal(sent.length, 2);
     assert.equal(sent[0], sent[1]);

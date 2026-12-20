@@ -24,6 +24,12 @@ sealed partial class ChatStore
                     mime VARCHAR(32) NOT NULL, size INT NOT NULL, content MEDIUMBLOB NOT NULL,
                     FOREIGN KEY(owner_id) REFERENCES chat_accounts(id)
                 ) CHARACTER SET utf8mb4;
+                CREATE TABLE IF NOT EXISTS chat_reactions (
+                    room_id CHAR(36) NOT NULL, seq BIGINT NOT NULL, user_id CHAR(36) NOT NULL, symbol VARCHAR(16) NOT NULL,
+                    PRIMARY KEY(room_id,seq,user_id),
+                    FOREIGN KEY(room_id,seq) REFERENCES chat_messages(room_id,seq) ON DELETE CASCADE,
+                    FOREIGN KEY(user_id) REFERENCES chat_accounts(id) ON DELETE CASCADE
+                ) CHARACTER SET utf8mb4;
                 CREATE TABLE IF NOT EXISTS chat_message_versions (
                     id BIGINT AUTO_INCREMENT PRIMARY KEY, room_id CHAR(36) NOT NULL, seq BIGINT NOT NULL,
                     body TEXT NOT NULL, changed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -39,6 +45,8 @@ sealed partial class ChatStore
             await AddColumn("chat_members", "archived", "BOOLEAN NOT NULL DEFAULT FALSE");
             await AddColumn("chat_members", "muted", "BOOLEAN NOT NULL DEFAULT FALSE");
             await AddColumn("chat_messages", "attachment_id", "CHAR(36) NULL REFERENCES chat_attachments(id)");
+            await AddColumn("chat_messages", "saved_from", "CHAR(36) NULL");
+            await AddColumn("chat_messages", "saved_seq", "BIGINT NULL");
             await AddColumn("chat_messages", "edited", "BOOLEAN NOT NULL DEFAULT FALSE");
             await AddColumn("chat_messages", "deleted", "BOOLEAN NOT NULL DEFAULT FALSE");
             await AddColumn("chat_messages", "forwarded_from", "VARCHAR(100) NULL");
@@ -154,16 +162,21 @@ sealed partial class ChatStore
     private static string RequestKey(PostMessage message, ForwardMessage? forward) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { message, forward })));
 
-    public async Task<ChatMessage[]> Search(string user, string text, string? room, int offset)
+    public async Task<ChatMessage[]> Search(string user, string text, string? room, int offset, string? kind, string? origin)
     {
         await using var db = await Open();
         await using var cmd = Command(db, null, MessageSelect + """
              JOIN chat_members m ON m.room_id=msg.room_id AND m.user_id=@user
              JOIN chat_rooms r ON r.id=msg.room_id
              WHERE NOT msg.deleted AND (@room IS NULL OR msg.room_id=@room)
-               AND (INSTR(msg.body,@text)>0 OR INSTR(f.name,@text)>0)
+               AND (@text='' OR INSTR(LOWER(msg.body),LOWER(@text))>0 OR INSTR(LOWER(f.name),LOWER(@text))>0)
+               AND (@kind IS NULL
+                    OR (@kind='media' AND f.mime LIKE 'image/%')
+                    OR (@kind='files' AND f.mime NOT LIKE 'image/%')
+                    OR (@kind='links' AND (INSTR(LOWER(msg.body),'http://')>0 OR INSTR(LOWER(msg.body),'https://')>0))
+                    OR (@kind='saved' AND r.type='saved' AND COALESCE(msg.saved_from,'')=@origin))
              ORDER BY r.last_activity DESC,msg.room_id,msg.seq DESC LIMIT 50 OFFSET @offset
-            """, ("user", user), ("text", text), ("room", room), ("offset", offset));
+            """, ("user", user), ("text", text), ("room", room), ("offset", offset), ("kind", kind), ("origin", origin));
         await using var reader = await cmd.ExecuteReaderAsync();
         var items = new List<ChatMessage>();
         while (await reader.ReadAsync()) items.Add(Message(reader, reader.GetString(13)));
@@ -214,6 +227,7 @@ sealed partial class ChatStore
             throw new ArgumentException("文字消息不能为空。");
         await using (var update = Command(db, tx, """
             INSERT INTO chat_message_versions(room_id,seq,body) VALUES(@room,@seq,@previous);
+            DELETE FROM chat_reactions WHERE @deleted AND room_id=@room AND seq=@seq;
             UPDATE chat_messages SET body=@body,edited=@edited,deleted=@deleted,request_key=@request WHERE room_id=@room AND seq=@seq;
             UPDATE chat_rooms SET revision=revision+1,
                 pinned_message=IF(@deleted AND pinned_message=@seq,NULL,pinned_message) WHERE id=@room;

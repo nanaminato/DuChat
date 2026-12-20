@@ -5,7 +5,7 @@ namespace DuChat.Client;
 
 internal static class Palette
 {
-    public const string FontPath = "ms-appx:///Assets/Fonts/NotoSansSC.ttf";
+    public const string FontPath = "ms-appx:///Assets/Fonts/DuChatSans.ttf";
     public static readonly FontFamily Face = new(FontPath);
     public static bool Dark { get; private set; }
     public static ChatTheme Theme { get; private set; } = ChatTheme.All[0];

@@ -8,7 +8,8 @@ sealed record Room(string Id, string Type, string Title, long Latest, long Read,
     string? AvatarName, string? AvatarVersion, bool PreviewDeleted, long? PinnedMessage, bool CanManage, int ChannelRights = 0, bool SignPosts = false, bool CanModerate = false);
 sealed record Attachment(string Id, string Name, string Mime, long Size);
 sealed record ChatMessage(string RoomId, long Sequence, string ClientId, string Sender, string Text, long? ReplyTo,
-    Attachment? Attachment, bool Edited, bool Deleted, string? ForwardedFrom, DateTime? SentAt, bool DiscussionRoot = false);
+    Attachment? Attachment, bool Edited, bool Deleted, string? ForwardedFrom, DateTime? SentAt, bool DiscussionRoot = false,
+    string? SavedFrom = null, long? SavedSequence = null, ReactionCount[]? Reactions = null);
 sealed record Login(string Name, string Password, string? Invite);
 sealed record OpenRoom(string Type, string? Title, string[] Members);
 sealed record PostMessage(string ClientId, string Text, long? ReplyTo, string? AttachmentId = null);
@@ -191,7 +192,10 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
         await using var reader = await cmd.ExecuteReaderAsync();
         var items = new List<ChatMessage>();
         while (await reader.ReadAsync()) items.Add(Message(reader, room));
-        return after.HasValue ? items.ToArray() : items.AsEnumerable().Reverse().ToArray();
+        await reader.DisposeAsync();
+        if (!after.HasValue) items.Reverse();
+        if (items.Count > 0) await LoadReactions(db, room, user, items);
+        return items.ToArray();
     }
 
     public async Task<SendResult?> Send(string user, string name, string room, PostMessage input, ForwardMessage? forward = null)
@@ -254,13 +258,17 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
             if (await parent.ExecuteScalarAsync() is null) throw new ArgumentException("回复目标不在该会话中。");
             if (roomType == "group") commentRoot = await FindCommentRoot(db, tx, room, reply);
         }
+        // Only a private saved copy can retain a link to its source conversation.
+        var origin = roomType == "saved" && forward?.RoomId.ToString() != room ? forward : null;
         long seq = checked(latest + 1);
         await using (var insert = Command(db, tx, """
-            INSERT INTO chat_messages(room_id,seq,sender_id,client_id,body,reply_to,attachment_id,forwarded_from,request_key,sent_at)
-            VALUES(@room,@seq,@user,@client,@body,@reply,@attachment,@forwarded,@request,UTC_TIMESTAMP(6));
+            INSERT INTO chat_messages(room_id,seq,sender_id,client_id,body,reply_to,attachment_id,forwarded_from,request_key,sent_at,saved_from,saved_seq)
+            VALUES(@room,@seq,@user,@client,@body,@reply,@attachment,@forwarded,@request,UTC_TIMESTAMP(6),@origin,@original);
             UPDATE chat_rooms SET latest=@seq,last_activity=CURRENT_TIMESTAMP(6) WHERE id=@room;
+            UPDATE chat_members SET archived=FALSE WHERE room_id=@room AND archived AND NOT muted AND user_id<>@user;
             """, ("room", room), ("seq", seq), ("user", user), ("client", input.ClientId), ("body", input.Text), ("reply", input.ReplyTo),
-            ("attachment", attachment?.Id), ("forwarded", forwardedFrom), ("request", requestKey)))
+            ("attachment", attachment?.Id), ("forwarded", forwardedFrom), ("request", requestKey),
+            ("origin", origin?.RoomId.ToString()), ("original", origin?.Sequence)))
             await insert.ExecuteNonQueryAsync();
         if (commentRoot is { } root)
         {
@@ -276,7 +284,8 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
             await RecordChannelAction(db, tx, room, user, "post_published", seq.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var discussion = roomType == "channel" ? await MirrorChannelPost(db, tx, room, seq) : null;
         await tx.CommitAsync();
-        return new(new(room, seq, input.ClientId, name, input.Text, input.ReplyTo, attachment, false, false, forwardedFrom, DateTime.UtcNow), recipients, true, discussion);
+        return new(new(room, seq, input.ClientId, name, input.Text, input.ReplyTo, attachment, false, false, forwardedFrom, DateTime.UtcNow,
+            SavedFrom: origin?.RoomId.ToString(), SavedSequence: origin?.Sequence), recipients, true, discussion);
     }
 
     public async Task<bool> MarkRead(string user, string room, long seq)
@@ -298,7 +307,8 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
     private const string MessageSelect = """
         SELECT msg.seq,msg.client_id,a.name,msg.body,msg.reply_to,f.id,f.name,f.mime,f.size,
                msg.edited,msg.deleted,msg.forwarded_from,msg.request_key,msg.room_id,msg.sent_at,
-               EXISTS (SELECT 1 FROM chat_channel_threads t WHERE t.group_id=msg.room_id AND t.root_seq=msg.seq)
+               EXISTS (SELECT 1 FROM chat_channel_threads t WHERE t.group_id=msg.room_id AND t.root_seq=msg.seq),
+               msg.saved_from,msg.saved_seq
         FROM chat_messages msg JOIN chat_accounts a ON a.id=msg.sender_id
         LEFT JOIN chat_attachments f ON f.id=msg.attachment_id
         """;
@@ -310,7 +320,8 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
         return new(room, reader.GetInt64(0), reader.GetString(1), reader.GetString(2), deleted ? "" : reader.GetString(3),
             reader.IsDBNull(4) ? null : reader.GetInt64(4), attachment, reader.GetBoolean(9), deleted,
             deleted || reader.IsDBNull(11) ? null : reader.GetString(11),
-            ReadTimestamp(reader, 14), reader.GetBoolean(15));
+            ReadTimestamp(reader, 14), reader.GetBoolean(15),
+            deleted || reader.IsDBNull(16) ? null : reader.GetString(16), deleted || reader.IsDBNull(17) ? null : reader.GetInt64(17));
     }
 
     private static DateTime? ReadTimestamp(DbDataReader reader, int index) => reader.IsDBNull(index)

@@ -105,26 +105,58 @@ public sealed partial class MainPage
         title.Margin = new(10, 14, 0, 2);
         return title;
     }
-    private StackPanel Show(string title, bool left = false)
+    private Func<Task>? sheetBack;
+    private bool drawer;
+    private ScrollViewer? sheetScroll;
+
+    private void ResizeSheet()
+    {
+        if (popupPoint != null) { PositionPopup(); return; }
+        bool dialog = signedIn && !drawer;
+        bool floating = dialog && ActualWidth >= 520 && ActualHeight >= 480;
+        double width = drawer ? 272 : dialog ? 394 : Sheet.HorizontalAlignment == HorizontalAlignment.Left ? 340 : 440;
+        Sheet.MaxWidth = dialog && !floating ? double.PositiveInfinity : 440;
+        Sheet.Width = Math.Min(ActualWidth, dialog && !floating ? ActualWidth : width);
+        Sheet.VerticalAlignment = floating ? VerticalAlignment.Center : VerticalAlignment.Stretch;
+        Sheet.MaxHeight = floating ? Math.Min(754, ActualHeight - 62) : double.PositiveInfinity;
+        Sheet.CornerRadius = new(floating ? 9 : 0);
+    }
+
+    private StackPanel Show(string title, bool left = false, Func<Task>? back = null, bool dense = false,
+        params Button[] tools)
     {
 #if !__WASM__
         discoveryList = null;
 #endif
-        choosingLanguage = renderingAppearance = false;
+        ResetPopup();
+        choosingLanguage = renderingAppearance = drawer = false;
+        sheetBack = back;
         Sheet.Children.Clear();
-        Sheet.Width = Math.Min(Math.Max(ActualWidth, 280), left ? 340 : 440);
-        Sheet.HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        Sheet.HorizontalAlignment = signedIn ? HorizontalAlignment.Center : left ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         Sheet.Background = Paint(Paper);
-        var bar = Row(0, Label(title, 20, Ink, true), Icon("\uE711", T("Close"), Close));
-        bar.Margin = new(22, 12, 12, 8);
-        var list = Stack(6);
-        list.Margin = new(14, 4, 14, 26);
-        Sheet.Children.Add(Column(1, bar, Scroll(list)));
+        Scrim.Background = Paint(signedIn ? "80000000" : "500D2033");
+        ResizeSheet();
+        var label = Label(title, signedIn ? 16 : 20, Ink, true);
+        var actions = Across(0);
+        foreach (var tool in tools) actions.Children.Add(tool);
+        actions.Children.Add(Icon("\uE711", T("Close"), Close));
+        var bar = back == null ? Row(0, label, actions) : Row(1, Icon("\uE72B", T("Back"), back), label, actions);
+        bar.ColumnSpacing = 12;
+        bar.Margin = new(back == null ? 22 : 8, 8, 8, 8);
+        var list = Stack(dense ? 0 : 6);
+        list.Margin = dense ? new(0, 0, 0, 10) : new(14, 4, 14, 26);
+        sheetScroll = Scroll(list);
+        var content = Column(1, Stack(0, bar, new Grid { Height = 1, Background = Paint(Line) }), sheetScroll);
+        Sheet.Children.Add(content);
         Overlay.Visibility = Visibility.Visible;
         return list;
     }
     private Task Close()
     {
+        ResetPopup();
+        drawer = false;
+        sheetBack = null;
+        sheetScroll = null;
         choosingLanguage = renderingAppearance = false;
 #if !__WASM__
         discoveryList = null;

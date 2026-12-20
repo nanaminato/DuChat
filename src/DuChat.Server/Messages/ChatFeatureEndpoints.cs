@@ -14,13 +14,28 @@ static class ChatFeatureEndpoints
             return Results.Ok(new { room.Id });
         });
 
-        api.MapGet("/search", async (string q, Guid? room, int? offset, ClaimsPrincipal user) =>
+        api.MapGet("/saved/sources", async (ClaimsPrincipal user) => Results.Ok(await store.SavedSources(Id(user))));
+
+        api.MapPut("/rooms/{room:guid}/messages/{seq:long}/reaction",
+            async (Guid room, long seq, SetReaction input, ClaimsPrincipal user, IHubContext<ChatHub> hub) =>
+            {
+                if (seq <= 0 || input.Symbol is not ("" or "👍" or "❤️" or "😂" or "🔥" or "👏" or "🎉"))
+                    return Results.BadRequest();
+                var recipients = await store.React(Id(user), room.ToString(), seq, input.Symbol);
+                if (recipients is null) return Results.NotFound();
+                if (recipients.Length != 0) await Notify(hub, recipients, room.ToString());
+                return Results.NoContent();
+            });
+
+        api.MapGet("/search", async (string q, Guid? room, int? offset, string? kind, Guid? origin, ClaimsPrincipal user) =>
         {
             string term = q.Trim();
-            return term.Length is < 1 or > 100
+            if (kind is not (null or "media" or "links" or "files" or "saved") ||
+                (kind != null && room == null) || (origin != null && kind != "saved")) return Results.BadRequest();
+            return (term.Length == 0 && kind == null) || term.Length > 100
                 ? Results.BadRequest("请输入 1–100 个字符。")
                 : offset < 0 ? Results.BadRequest("搜索偏移量无效。")
-                : Results.Ok(await store.Search(Id(user), term, room?.ToString(), offset ?? 0));
+                : Results.Ok(await store.Search(Id(user), term, room?.ToString(), offset ?? 0, kind, origin?.ToString() ?? ""));
         });
 
         api.MapPost("/attachments", async (HttpRequest request, ClaimsPrincipal user) =>

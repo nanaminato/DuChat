@@ -8,18 +8,26 @@ public sealed partial class MainPage
 
     private async Task SaveAppearance(Action change)
     {
+        var offset = sheetScroll?.VerticalOffset ?? 0;
         change();
         prefs.Remove("english");
         ApplyTheme();
         if (!signedIn) refreshLogin?.Invoke();
         if (choosingLanguage) await ChooseLanguage();
         else await Appearance();
+        if (sheetScroll is { } scroll && offset > 0)
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (sheetScroll != scroll) return;
+                scroll.UpdateLayout();
+                scroll.ChangeView(null, offset, null, true);
+            });
         await Device.Save("preferences", prefs.ToJsonString());
     }
 
     private Task ChooseLanguage()
     {
-        var box = Show(T("Language"));
+        var box = Show(T("Language"), back: signedIn ? Settings : Appearance);
         choosingLanguage = true;
         var preference = prefs.Str("locale");
         void AddLanguage(string id, string title, string? note = null)
@@ -34,7 +42,7 @@ public sealed partial class MainPage
         }
         AddLanguage("system", T("FollowSystem"), Languages.First(x => x.Id == Resolve(Device.LanguageTag)).Name);
         foreach (var language in Languages) AddLanguage(language.Id, language.Name);
-        box.Children.Add(Primary(T("Confirm"), Appearance));
+        box.Children.Add(Primary(T("Confirm"), signedIn ? Settings : Appearance));
         return Task.CompletedTask;
     }
 
@@ -48,6 +56,7 @@ public sealed partial class MainPage
 
     private Task Appearance()
     {
+        if (signedIn) return ChatSettings();
         var box = Show(T("AppearanceAndLanguage"));
         renderingAppearance = true;
         var language = Row(1, Glyph("\uE774", Link), Label(T("Language"), 15, Ink, true),

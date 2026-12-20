@@ -18,10 +18,39 @@ def main():
         room = sender("/rooms", dict(type="direct", members=["receiver"]))["id"]
         path = f"/rooms/{room}/messages"
         sender(path, message("first"))
+        # A saved room with content must not displace the first actual dialog.
+        receiver = client(url)
+        receiver("/login", dict(name="receiver", password=password))
+        saved = receiver("/saved", {})["id"]
+        receiver(f"/rooms/{saved}/messages", message("private note"))
+        receiver(f"/rooms/{saved}/preference", dict(key="pinned", value=True))
         subprocess.run(["node", str(ROOT / "tests/web_ui.cjs")], check=True, cwd=ROOT,
-                       env=dict(os.environ, TEST_URL=url, TEST_PASSWORD=password, TEST_ROOM=room))
+                       env=dict(os.environ, TEST_URL=url, TEST_PASSWORD=password, TEST_ROOM=room, TEST_SAVED=saved))
         assert [m["text"] for m in sender(path)] == ["first", "实时推送", "只发一次"]
-        print("PASS Uno login, read receipt, realtime, lost response and idempotent retry")
+        assert receiver(f"/rooms/{saved}/messages")[0]["text"] == "private note"
+        # Use a separate account for the fixed-size, three-message context menu fixture.
+        preview, other = client(url), client(url)
+        for name, account in (("preview", preview), ("hana", other)):
+            credentials = dict(name=name, password=password)
+            account("/register", dict(credentials, invite=invite), 204)
+            account("/login", credentials)
+        preview("/friends", dict(username="hana"))
+        other("/friends/" + other("/friends")[0]["id"] + "/respond", dict(accepted=True))
+        preview("/rooms", dict(type="group", title="Group", members=["hana"]))
+        preview("/channels", dict(title="News"))
+        dest = preview("/saved", {})["id"]
+        dialog = preview("/rooms", dict(type="direct", members=["hana"]))["id"]
+        history = f"/rooms/{dialog}/messages"
+        for account, content in [(other, "明天几点出发？"), (preview, "九点，在咖啡馆门口见。"), (other, "好，明天见！")]:
+            account(history, message(content))
+        subprocess.run(["node", str(ROOT / "tests/message_actions.cjs")], check=True, cwd=ROOT,
+                       env=dict(os.environ, TEST_URL=url, TEST_PASSWORD=password, TEST_ROOM=dialog, TEST_SAVED=dest))
+        assert other(history)[-1]["reactions"] == [dict(symbol="👍", count=1, mine=False)]
+        copied = preview(f"/rooms/{dest}/messages")
+        assert [entry["savedSequence"] for entry in copied] == [1, 3]
+        assert preview("/saved/sources") == [dict(roomId=dialog, count=2)]
+        print("PASS context reactions, ordered multi-forward, saved sources, resizable sidebar")
+        print("PASS hidden saved room, menu access, mobile back, Uno login, read receipt, realtime, lost response and idempotent retry")
 
 
 if __name__ == "__main__":

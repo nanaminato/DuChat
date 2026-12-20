@@ -1,0 +1,190 @@
+using Microsoft.UI.Xaml.Input;
+using Windows.Foundation;
+using Windows.System;
+
+namespace DuChat.Client;
+
+public sealed partial class MainPage
+{
+    private Point? popupPoint;
+    private int searchRevision;
+    private StackPanel? inlineHits;
+    private Grid? emojiPanel;
+    private double ChatWidth => ActualWidth - Sidebar.Width.Value -
+        (Inspector.Visibility == Visibility.Visible ? Inspector.Width : 0);
+
+    private double RailWidth => prefs.Num("railWidth") is > 0 and var stored
+        ? Math.Clamp(stored, 220, Math.Min(490, ActualWidth * .36))
+        : Math.Clamp(ActualWidth * .225, 248, 380);
+
+    private void EnableRailResize()
+    {
+        double start = 0;
+        RailGrip.ManipulationMode = ManipulationModes.TranslateX;
+        RailGrip.ManipulationStarted += (_, _) => start = Sidebar.Width.Value;
+        RailGrip.ManipulationDelta += (_, e) =>
+        {
+            if (!Wide || !signedIn) return;
+            prefs["railWidth"] = (int)Math.Clamp(start + e.Cumulative.Translation.X, 220, Math.Min(490, ActualWidth * .36));
+            Sidebar.Width = new(RailWidth);
+        };
+        void SaveWidth(bool reset)
+        {
+            if (!Wide || !signedIn) return;
+            if (reset) prefs.Remove("railWidth");
+            Sidebar.Width = new(RailWidth);
+            if (Room != null) DrawMessages();
+            _ = Run(() => Device.Save("preferences", prefs.ToJsonString()));
+        }
+        RailGrip.ManipulationCompleted += (_, _) => SaveWidth(false);
+        RailGrip.DoubleTapped += (_, _) => SaveWidth(true);
+        RailGrip.PointerEntered += (_, _) => RailGrip.Background = Paint("50" + Accent);
+        RailGrip.PointerExited += (_, _) => RailGrip.Background = Paint("00000000");
+    }
+
+    private void ResetNavigation()
+    {
+        RailGrip.Visibility = Visibility.Collapsed;
+        searchRevision++;
+        inlineHits = null;
+        emojiPanel = null;
+        dismissedContacts.Clear();
+        Inspector.Children.Clear();
+        Inspector.Visibility = Visibility.Collapsed;
+        archive = false;
+        filter = folder = "";
+    }
+
+    private void ResetPopup()
+    {
+        if (popupPoint == null) return;
+        popupPoint = null;
+        Sheet.SizeChanged -= PopupResized;
+        Sheet.Margin = new(0);
+        Sheet.BorderThickness = new(0);
+    }
+
+    private void PopupResized(object sender, SizeChangedEventArgs args) => PositionPopup();
+
+    private void PositionPopup()
+    {
+        if (popupPoint is not { } at) return;
+        Sheet.Width = Math.Min(292, Math.Max(0, ActualWidth - 16));
+        Sheet.MaxHeight = Math.Max(0, ActualHeight - 16);
+        double x = Math.Clamp(at.X, 8, Math.Max(8, ActualWidth - Sheet.Width - 8));
+        double y = Math.Clamp(at.Y, 8, Math.Max(8, ActualHeight - Sheet.ActualHeight - 8));
+        Sheet.Margin = new(x, y, 0, 0);
+    }
+
+    private StackPanel ContextActions(string title, Point? point)
+    {
+        if (!Wide || point == null) return Show(title, dense: true);
+        ResetPopup();
+        drawer = renderingAppearance = choosingLanguage = false;
+        sheetBack = null;
+        popupPoint = point;
+        Sheet.Children.Clear();
+        Sheet.HorizontalAlignment = HorizontalAlignment.Left;
+        Sheet.VerticalAlignment = VerticalAlignment.Top;
+        Sheet.CornerRadius = new(9);
+        Sheet.BorderBrush = Paint(Line);
+        Sheet.BorderThickness = new(1);
+        Sheet.Background = Paint(Paper);
+        Scrim.Background = Paint("09000000");
+        var content = Stack(0);
+        content.Margin = new(0, 5, 0, 5);
+        sheetScroll = Scroll(content);
+        Sheet.Children.Add(sheetScroll);
+        Sheet.SizeChanged += PopupResized;
+        PositionPopup();
+        Overlay.Visibility = Visibility.Visible;
+        return content;
+    }
+
+    private void Swipe(Button target, Func<Task> action)
+    {
+        target.ManipulationMode = ManipulationModes.TranslateX;
+        target.ManipulationCompleted += (_, e) =>
+        {
+            var motion = e.Cumulative.Translation;
+            if (motion.X > -72 || Math.Abs(motion.Y) > 40 || Overlay.Visibility == Visibility.Visible) return;
+            e.Handled = true;
+            _ = Run(action);
+        };
+    }
+
+    private bool CancelNavigation()
+    {
+        if (chosen.Count > 0) { EndSelection(); return true; }
+        if (emojiPanel?.Visibility == Visibility.Visible) { emojiPanel.Visibility = Visibility.Collapsed; return true; }
+        if (reply > 0 || editing > 0 || attachment != null)
+        {
+            editing = reply = 0;
+            attachment = null;
+            Composer();
+            return true;
+        }
+        if (Inspector.Visibility == Visibility.Visible) { HideInspector(); return true; }
+        if (filter.Length > 0 && (Wide || selected.Length == 0)) { search.Text = ""; return true; }
+        return false;
+    }
+
+    private void NavigationKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (!signedIn || Overlay.Visibility == Visibility.Visible || OperatingSystem.IsAndroid()) return;
+        static bool Down(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource
+            .GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        var ctrl = Down(VirtualKey.Control);
+        if (ctrl && e.Key == VirtualKey.C && chosen.Count > 0)
+        {
+            CopySelection();
+        }
+        else if (ctrl && (e.Key == VirtualKey.K || e.Key == VirtualKey.F && Room == null))
+        {
+            if (!Wide && Room != null) _ = Open("");
+            search.Focus(FocusState.Keyboard);
+            search.SelectAll();
+        }
+        else if (ctrl && e.Key == VirtualKey.F) _ = Run(() => Search(selected));
+        else if (ctrl && e.Key == VirtualKey.Number0) _ = Run(OpenSaved);
+        else if (ctrl && e.Key == VirtualKey.Tab)
+        {
+            var ids = Chats.Where(r => r.Flag("archived") == archive && Matches(r, ActiveFolder())).Select(r => r.Id()).ToList();
+            if (ids.Count == 0) return;
+            int i = ids.IndexOf(selected);
+            int next = Down(VirtualKey.Shift) ? (i < 0 ? ids.Count - 1 : (i + ids.Count - 1) % ids.Count) : (i + 1) % ids.Count;
+            _ = Run(() => Open(ids[next]));
+        }
+        else return;
+        e.Handled = true;
+    }
+
+    private JsonObject? ActiveFolder() => folder == "*" ? Obj(("kind", "unread"))
+        : settings["folders"].Rows().FirstOrDefault(f => f.Str("name") == folder);
+
+    private void HideInspector()
+    {
+        Inspector.Children.Clear();
+        Inspector.Visibility = Visibility.Collapsed;
+        if (Room != null) DrawMessages();
+    }
+
+    // Side panels leave the active timeline and unsent draft mounted.
+    private StackPanel Panel(string title, Func<Task>? back = null)
+    {
+        if (ActualWidth < 1020 || Room == null) return Show(title, back: back, dense: true);
+        _ = Close();
+        bool redraw = Inspector.Visibility != Visibility.Visible;
+        Inspector.Visibility = Visibility.Visible;
+        Inspector.Children.Clear();
+        var caption = Label(title, 16, Ink, true);
+        var close = Icon("\uE711", T("Close"), () => { HideInspector(); return Task.CompletedTask; });
+        var header = back == null ? Row(0, caption, close) : Row(1, Icon("\uE72B", T("Back"), back), caption, close);
+        header.Margin = new(back == null ? 20 : 5, 7, 6, 7);
+        var body = Stack(0);
+        body.Margin = new(0, 0, 0, 12);
+        Inspector.Children.Add(Column(2, header, new Grid { Height = 1, Background = Paint(Line) }, Scroll(body)));
+        if (redraw) DrawMessages();
+        return body;
+    }
+}

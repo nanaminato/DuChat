@@ -56,6 +56,7 @@ public sealed partial class MainPage
             try { await Device.Save("personal-mode", "1"); }
             catch { await node.DisposeAsync(); throw; }
             pulse.Stop();
+            ResetNavigation();
             signedIn = false;
             var previous = api;
             api = null!;
@@ -69,6 +70,7 @@ public sealed partial class MainPage
             Shell.Visibility = Visibility.Visible;
             await Close();
             personal = node;
+            DrawWallpaper();
             var ui = DispatcherQueue;
             node.FailedTransfer += () => ui.TryEnqueue(() =>
             {
