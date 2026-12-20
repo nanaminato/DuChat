@@ -61,7 +61,7 @@ public sealed partial class MainPage
             if (previous != null) _ = previous.DisposeAsync();
             ClearChat();
             selected = "";
-            pictures.Clear();
+            ClearPictures();
             refreshLogin = null;
             Access.Children.Clear();
             Access.Visibility = Visibility.Collapsed;

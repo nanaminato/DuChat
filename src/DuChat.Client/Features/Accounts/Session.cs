@@ -70,7 +70,7 @@ public sealed partial class MainPage
         CallBanner.Children.Clear();
         if (switching && scope != "") parkedDrafts[scope] = new(drafts);
         if (!switching && accounts.Remove(scope)) await Device.Save("accounts", accounts.ToJsonString());
-        cacheVersion++;
+        ClearPictures();
         extended = false;
         accountId = "";
         roomWalls = Obj(); stickerSet = Obj(); roomPhoto = null; photoKey = "";
@@ -89,7 +89,6 @@ public sealed partial class MainPage
         ClearChat();
         drafts.Clear();
         recentEmoji.Clear();
-        pictures.Clear();
         Rail.Children.Clear();
         Chat.Children.Clear();
         Login();

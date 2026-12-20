@@ -16,7 +16,7 @@ public sealed partial class MainPage
     private FrameworkElement ProfilePhoto(Border image, string name, string version, string? roomId = null)
     {
         if (version == "" || name == "") return image;
-        var preview = Tap(image, () => PreviewAvatar(name, roomId), 0, 0, radius: image.Width / 2);
+        var preview = Tap(image, () => PreviewAvatar(name, version, roomId), 0, 0, radius: image.Width / 2);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(preview, T("ViewAvatar"));
         ToolTipService.SetToolTip(preview, T("ViewAvatar"));
         return preview;

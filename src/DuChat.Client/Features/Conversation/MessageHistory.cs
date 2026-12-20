@@ -26,6 +26,15 @@ public sealed partial class MainPage
         }
         if (thread != null && thread.Str("groupId") != renderedTarget) { input = null; reply = editing = 0; }
         bool redraw = older || messages.Count == 0 || !next.SequenceEqual(messages, JsonNodeComparer.Instance);
+        if (redraw && OperatingSystem.IsAndroid())
+        {
+            foreach (var deleted in next.Where(m => m.Flag("deleted")))
+            {
+                var path = MessagePath(deleted) + "/attachment";
+                originals.Remove(path);
+                pictures.Remove(path);
+            }
+        }
         messages = next;
         chosen.RemoveWhere(seq => !next.Any(m => m.Seq() == seq && !m.Flag("deleted")));
         if (!OperatingSystem.IsBrowser() && thread == null && jump == 0 && !older && redraw)

@@ -65,6 +65,17 @@ internal sealed partial class MediaSurface
         ShowFrame(Document(), Handle);
         await Task.CompletedTask;
 #else
+#if __ANDROID__
+        if (!crop)
+        {
+            // Let Uno paint the already decoded image before the first WebView startup.
+            if (thumbnail != null) await Task.Delay(32);
+            if (closed) return;
+            OpenNative();
+            await initialized.Task.WaitAsync(TimeSpan.FromSeconds(12));
+            return;
+        }
+#endif
         var view = browser = new Microsoft.UI.Xaml.Controls.WebView2();
         view.WebMessageReceived += (_, args) =>
         {
@@ -115,6 +126,9 @@ internal sealed partial class MediaSurface
     private void Handle(string command)
     {
         if (closed) return;
+#if __ANDROID__
+        if (command == "rendered") { Reveal(); return; }
+#endif
         if (command == "ready")
         {
             if (ready) return;
@@ -124,7 +138,18 @@ internal sealed partial class MediaSurface
         Command?.Invoke(command);
     }
 
-    public Task Send(JsonObject data) => Deliver(data.ToJsonString());
+    public Task Send(JsonObject data)
+    {
+#if __ANDROID__
+        if (data.Str("action") == "show")
+        {
+            currentPhoto = null;
+            if (showingPhoto) Reveal();
+            showingPhoto = true;
+        }
+#endif
+        return Deliver(data.ToJsonString());
+    }
 
     public Task Chunk(int id, string base64) =>
         Deliver($"{{\"action\":\"chunk\",\"id\":{id},\"data\":\"{base64}\"}}");
@@ -136,6 +161,13 @@ internal sealed partial class MediaSurface
         PostFrame(json);
         await Task.CompletedTask;
 #else
+#if __ANDROID__
+        if (native != null)
+        {
+            native.EvaluateJavascript("window.receiveMedia(" + json + ")", null);
+            return;
+        }
+#endif
         if (browser != null) await browser.ExecuteScriptAsync("window.receiveMedia(" + json + ")");
 #endif
     }
@@ -192,6 +224,9 @@ internal sealed partial class MediaSurface
 #if __WASM__
         HideFrame();
 #else
+#if __ANDROID__
+        if (!crop) { CloseNative(); return; }
+#endif
         var view = browser;
         browser = null;
         if (view != null && ready) view.NavigateToString("<body style=\"background:black\"></body>");

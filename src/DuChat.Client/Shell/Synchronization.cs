@@ -82,8 +82,7 @@ public sealed partial class MainPage
         if (Room == null) { await Open(""); return; }
         if (Room.Num("clearedTo") > before.Num("clearedTo") || Room.Flag("removed") && !before.Flag("removed"))
         {
-            pictures.Clear();
-            cacheVersion++;
+            ClearPictures();
             if (Room.Flag("removed")) drafts.Remove(selected);
             await Open(Room.Flag("removed") ? "" : selected);
             return;

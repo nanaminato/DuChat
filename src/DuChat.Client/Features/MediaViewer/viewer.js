@@ -6,6 +6,7 @@ document.documentElement.lang = config.language;
 document.body.classList.toggle('reduce',config.reduce);
 function send(command) {
     if (web) parent.postMessage(command,'*');
+    else if (window.duchatViewer) window.duchatViewer.send(command);
     else if (window.chrome?.webview) chrome.webview.postMessage(command);
     else window.unoWebView.postMessage(JSON.stringify(command));
 }
@@ -75,7 +76,7 @@ function dispose() {
         previous.pause(); previous.removeAttribute('src'); previous.load();
     }
     content.replaceChildren();
-    if(url)URL.revokeObjectURL(url);
+    if(url?.startsWith('blob:'))URL.revokeObjectURL(url);
     url=null;chunks=[];
 }
 function loading(data) {
@@ -98,6 +99,7 @@ function loading(data) {
     wake();
 }
 function fail() {
+    if (window.duchatViewer) send('rendered');
     dispose();
     $('error').hidden=false;
     $('transport').hidden=$('tools').hidden=$('busy').hidden=true;
@@ -187,7 +189,7 @@ function play(){
     if(media.paused)media.play().catch(state);
     else media.pause();
 }
-function loaded(type) {
+function loaded(type, source) {
     item.mime=type;
     const video=type.startsWith('video/');
     const node=media=document.createElement(video?'video':'img');
@@ -222,6 +224,7 @@ function loaded(type) {
             $('busy').hidden=true;
             $('tools').hidden=false;
             fit();wake();
+            if (window.duchatViewer) requestAnimationFrame(()=>{if (media===node) send('rendered')});
             if(isGif()){
                 $('motion').hidden=false;
                 label('motion',t.MediaPause,'pause');
@@ -230,7 +233,7 @@ function loaded(type) {
         };
     }
     content.append(node);
-    url=URL.createObjectURL(new Blob(chunks,{type}));
+    url=source||URL.createObjectURL(new Blob(chunks,{type}));
     chunks=[];
     node.src=url;
 }
@@ -367,7 +370,7 @@ window.receiveMedia=data=>{
         for(let i=0;i<bytes.length;i++)bytes[i]=bin.charCodeAt(i);
         chunks.push(bytes);
     }
-    else if(data.action==='loaded')loaded(data.mime);
+    else if(data.action==='loaded')loaded(data.mime,data.url);
     else if(data.action==='error')fail();
 };
 if(web)addEventListener('message',e=>{if(e.source===parent)window.receiveMedia(e.data)});

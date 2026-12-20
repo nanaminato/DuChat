@@ -29,9 +29,10 @@ public sealed partial class MainPage
         return index < 0 ? Task.CompletedTask : OpenViewer(items, index);
     }
 
-    private Task PreviewAvatar(string username, string? roomId = null)
+    private Task PreviewAvatar(string username, string version, string? roomId = null)
     {
         var path = roomId == null ? "avatars/" + Escape(username) : $"rooms/{roomId}/avatar";
+        if (OperatingSystem.IsAndroid()) path += "?v=" + Escape(version);
         return OpenViewer([new(null, path, roomId == null ? "@" + username : username, "")], 0);
     }
 
@@ -48,7 +49,11 @@ public sealed partial class MainPage
         };
         try
         {
-            await surface.Open();
+#if __ANDROID__
+            pictures.TryGetValue(items[index].Path, out var thumbnail);
+            surface.Preview(thumbnail);
+#endif
+            await LoadMedia(surface, surface.Open());
         }
         catch (Exception)
         {
@@ -98,7 +103,7 @@ public sealed partial class MainPage
         var current = gallery[mediaIndex].Message;
         switch (command)
         {
-            case "ready": case "retry": await LoadMedia(surface); break;
+            case "retry": await LoadMedia(surface); break;
             case "prev" when mediaIndex > 0: --mediaIndex; await LoadMedia(surface); break;
             case "next" when mediaIndex + 1 < gallery.Count: ++mediaIndex; await LoadMedia(surface); break;
             case "close": CloseViewer(); break;
@@ -118,7 +123,7 @@ public sealed partial class MainPage
         }
     }
 
-    private async Task LoadMedia(MediaSurface surface)
+    private async Task LoadMedia(MediaSurface surface, Task? opening = null)
     {
         var source = api;
         mediaLoad?.Cancel();
@@ -126,18 +131,32 @@ public sealed partial class MainPage
         var id = ++mediaVersion;
         var item = gallery[mediaIndex];
         var msg = item.Message;
+        var photo = !item.Mime.StartsWith("video/", StringComparison.Ordinal);
         bool Current() => media == surface && source == api && id == mediaVersion && signedIn;
+        // Start any missing download while the Android viewer is being initialized.
+        var bytesTask = photo ? PhotoBytes(item.Path, loading.Token) : source.Bytes(item.Path, loading.Token);
+        if (opening != null)
+        {
+            try { await opening; }
+            catch
+            {
+                loading.Cancel();
+                if (mediaLoad == loading) mediaLoad = null;
+                try { await bytesTask; } catch { /* Opening already failed. */ }
+                throw;
+            }
+        }
         try
         {
+            if (!Current()) { await bytesTask; return; }
             await surface.Send(Obj(("action", "show"), ("id", id), ("name", item.Name),
                 ("index", mediaIndex), ("count", gallery.Count), ("message", msg != null),
                 ("caption", msg.Str("text")), ("author", msg == null ? item.Name : msg.Str("sender") == user ? AccountName : msg.Str("sender")),
                 ("date", msg == null ? "" : msg.Stamp()), ("animate", AnimateStickers)));
-            if (!Current()) return;
-            var bytes = await source.Bytes(item.Path, loading.Token);
+            var bytes = await bytesTask;
             if (!Current()) return;
             string mime = item.Mime;
-            if (!mime.StartsWith("video/", StringComparison.Ordinal))
+            if (photo)
             {
                 using var data = SKData.CreateCopy(bytes);
                 using var codec = SKCodec.Create(data);
@@ -149,6 +168,10 @@ public sealed partial class MainPage
                     SKEncodedImageFormat.Webp => "image/webp", SKEncodedImageFormat.Gif => "image/gif",
                     _ => throw new InvalidDataException()
                 };
+#if __ANDROID__
+                await surface.ShowPhoto(id, bytes, mime);
+                return;
+#endif
             }
             // Each chunk is a multiple of three bytes. No cookies or server URLs reach the embedded page.
             const int chunk = 192 * 1024;

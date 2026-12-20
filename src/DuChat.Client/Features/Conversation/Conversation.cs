@@ -18,6 +18,7 @@ public sealed partial class MainPage
     {
         StopTyping();
         StopAudio();
+        originals.Clear();
         headerActivity = null;
         request++;
         selecting = false;

@@ -46,9 +46,8 @@ public sealed partial class MainPage
             var account = scope;
             if (!OperatingSystem.IsBrowser()) await HistoryCache.Delete(account);
             if (scope != account || !signedIn) return;
-            cacheVersion++;
             snapshots.Clear();
-            pictures.Clear();
+            ClearPictures();
             await CacheSettings();
         }), danger: true));
         box.Children.Add(Divider(7));
