@@ -65,6 +65,12 @@ public partial class MainActivity : Uno.UI.Runtime.Android.ApplicationActivity
         if (App.Page?.Back() != true) base.OnBackPressed();
     }
 
+    protected override void OnStop()
+    {
+        DuChat.Client.App.Page?.SuspendAudio();
+        base.OnStop();
+    }
+
     protected override void OnDestroy()
     {
         if (OperatingSystem.IsAndroidVersionAtLeast(33) && handler != null)

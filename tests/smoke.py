@@ -109,6 +109,13 @@ def run(directory):
         carol(path, message("denied"), 404)
         bob(f"/rooms/{direct}/read", dict(sequence=1), 204)
         assert bob("/rooms")[0]["unread"] == 0
+        assert alice("/rooms")[0]["peerRead"] == 1
+        assert alice("/rooms")[0]["lastOutgoing"] and not bob("/rooms")[0]["lastOutgoing"]
+        bob(f"/rooms/{direct}/preference", dict(key="markedUnread", value=True))
+        assert bob("/rooms")[0]["markedUnread"] and not alice("/rooms")[0]["markedUnread"]
+        bob(f"/rooms/{direct}/read", dict(sequence=1), 204)
+        assert not bob("/rooms")[0]["markedUnread"]
+        assert alice("/rooms")[0]["peerRead"] == 1
         alice(f"/rooms/{direct}/preference", dict(key="archived", value=True))
         bob(path, message("reply", replyTo=1))
         assert not alice("/rooms")[0]["archived"]
@@ -138,6 +145,17 @@ def run(directory):
         upload = (b'--test\r\nContent-Disposition: form-data; name="file"; filename="demo.txt"\r\n'
                   b'Content-Type: text/plain\r\n\r\ncontents\r\n--test--\r\n')
         file = alice("/attachments", upload, mime="multipart/form-data; boundary=test")
+        import io
+        import wave
+        audio = io.BytesIO()
+        with wave.open(audio, "wb") as clip:
+            clip.setparams((1, 2, 16000, 0, "NONE", "NONE"))
+            clip.writeframes(bytes(32000))
+        silent_wav = audio.getvalue()
+        voice_upload = upload.replace(b"demo.txt", b"voice.wav").replace(b"contents", silent_wav)
+        assert alice("/attachments", voice_upload, mime="multipart/form-data; boundary=test")["mime"] == "audio/wav"
+        invalid_voice = voice_upload.replace(b"WAVEfmt ", b"WAVEbad!")
+        assert alice("/attachments", invalid_voice, mime="multipart/form-data; boundary=test")["mime"] == "application/octet-stream"
         for key in ("muted", "archived"):
             bob(f"/rooms/{direct}/preference", dict(key=key, value=True))
         entry = alice(path, message("", attachmentId=file["id"]))
@@ -146,10 +164,28 @@ def run(directory):
             bob(f"/rooms/{direct}/preference", dict(key=key, value=False))
         download = f"{path}/{entry['sequence']}/attachment"
         assert bob(download) == b"contents"
+        assert bob(download + "?download=false") == b"contents"
+        assert bob(download + "?download=true") == b"contents"
+        carol(download + "?download=false", status=404)
         assert bob(f"/search?q=&room={direct}&kind=files")[0]["attachment"]["name"] == "demo.txt"
         assert not carol(f"/search?q=&room={direct}&kind=files")
         assert not alice(f"/search?q=&room={direct}&kind=media")
         assert not bob(f"/search?q=&room={direct}&kind=links")
+        bob("/settings/archive", dict(keep=True))
+        bob(f"/rooms/{direct}/preference", dict(key="archived", value=True))
+        silent = message("silent hello", silent=True)
+        sent = alice(path, silent)
+        assert sent["sequence"] == alice(path, silent)["sequence"]
+        alice(path, dict(silent, silent=False), 409)
+        latest = next(r for r in bob("/rooms") if r["id"] == direct)
+        assert latest["archived"] and latest["lastSilent"] and bob("/settings")["archive"]["keep"]
+        day = sent["sentAt"][:10]
+        bounds = f"start={day}T00:00:00Z&end={day}T23:59:59.999999Z"
+        assert bob(f"/search?q=silent&room={direct}&{bounds}")[0]["sequence"] == sent["sequence"]
+        assert not carol(f"/search?q=&room={direct}&{bounds}")
+        assert not bob(f"/search?q=&room={direct}&start=2000-01-01T00:00:00Z&end=2000-01-02T00:00:00Z")
+        bob(f"/search?q=&room={direct}&start=2000-01-01T00:00:00Z", status=400)
+        bob("/settings/archive", dict(keep=False))
         carol(download, status=404)
         bob(path + "/2/delete", {})
         assert alice(path)[1]["deleted"]

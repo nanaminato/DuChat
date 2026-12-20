@@ -14,7 +14,7 @@ public sealed partial class MainPage
     private List<JsonObject> messages = [];
     private Dictionary<long, JsonObject> counts = [];
     private readonly Dictionary<string, string> drafts = [];
-    private Grid header = null!, footer = null!;
+    private Grid header = null!, footer = null!, emojiHost = null!;
     private ScrollViewer history = null!;
     private StackPanel timeline = null!;
     private TextBox? input;
@@ -22,10 +22,11 @@ public sealed partial class MainPage
     private bool CanSend => thread == null ? Room.Flag("canPost") : thread.Flag("canComment") && !thread.Flag("closed");
     private static bool Right(JsonObject room, int bit) => (room.Num("channelRights") & bit) != 0;
     private static string Summary(JsonObject m) => m.Flag("deleted") ? T("MessageDeleted")
-        : m.Str("text") != "" ? m.Str("text") : m["attachment"].Str("name");
+        : m.Str("text") != "" ? m.Str("text") : m["attachment"].Str("mime") == "audio/wav" ? T("VoiceNote") : m["attachment"].Str("name");
     private static string MessagePath(JsonObject m) => $"rooms/{m.Str("roomId")}/messages/{m.Seq()}";
     private void ClearChat()
     {
+        StopAudio();
         request++;
         chosen.Clear();
         forwardIds.Clear();
@@ -41,6 +42,7 @@ public sealed partial class MainPage
     private async Task Open(string id, long at = 0)
     {
         await Close();
+        if (searchRoom != "" && (!Wide || id != searchRoom || at == 0)) EndSearch();
         if (selected != id)
         {
             Inspector.Visibility = Visibility.Collapsed;
@@ -126,7 +128,13 @@ public sealed partial class MainPage
     }
     private async Task MarkVisible()
     {
-        if (!active || jump != 0 || messages.Count == 0 || Room == null || history.ScrollableHeight - history.VerticalOffset > 100) return;
+        if (!active || jump != 0 || Room == null || !Wide && searchRoom != "" || history.ScrollableHeight - history.VerticalOffset > 100) return;
+        if (messages.Count == 0)
+        {
+            if (Room.Flag("markedUnread") && Room.Num("latest") == 0)
+                await api.Call("rooms/" + selected + "/read", Obj(("sequence", 0)));
+            return;
+        }
         var seq = messages[^1].Seq();
         if (thread != null)
         {
@@ -135,7 +143,7 @@ public sealed partial class MainPage
             await api.Call(threadPath + "/read", Obj(("sequence", seq)));
             data["readSequence"] = seq;
         }
-        else if (Room.Num("read") < seq) await api.Call("rooms/" + selected + "/read", Obj(("sequence", seq)));
+        else if (Room.Num("read") < seq || Room.Flag("markedUnread")) await api.Call("rooms/" + selected + "/read", Obj(("sequence", seq)));
     }
     private void DrawRoom()
     {
@@ -177,6 +185,12 @@ public sealed partial class MainPage
         var middle = new Grid();
         middle.Children.Add(history);
         middle.Children.Add(down);
+        emojiHost = new Grid { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+        middle.Children.Add(emojiHost);
+        history.Tapped += (_, _) =>
+        {
+            if (emojiPanel != null) emojiPanel.Visibility = Visibility.Collapsed;
+        };
         Chat.Children.Add(Column(1, header, middle, footer));
         DrawHeader();
         DrawMessages();
@@ -202,7 +216,7 @@ public sealed partial class MainPage
             HideInspector();
             return Task.CompletedTask;
         }));
-        buttons.Children.Add(Icon("\uE712", T("More"), () => RoomMenu(room, new Windows.Foundation.Point(ActualWidth - (Inspector.Visibility == Visibility.Visible ? Inspector.Width : 0) - 298, 50))));
+        buttons.Children.Add(Icon("\uE712", T("More"), () => RoomMenu(room, new Windows.Foundation.Point(UiWidth - (Inspector.Visibility == Visibility.Visible ? Inspector.Width : 0) - 298, 50))));
         var bar = Row(1, back, Tap(title, () => room.Str("type") == "saved" && messageLibrary ? SavedSources(room) : Details(room), 4, 0), buttons);
         bar.Margin = new(Wide ? 12 : 2, 7, 5, 7);
         var lines = Stack(0, bar, new Grid { Height = 1, Background = Paint(Line) });
@@ -254,9 +268,10 @@ public sealed partial class MainPage
         if (room.Str("type") != "saved")
         {
             RoomPreferences(panel, room);
-            if (room.Num("unread") > 0)
-                panel.Children.Add(MenuItem("\uE73E", T("MarkRead"), () =>
-                    Change($"rooms/{room.Id()}/read", Obj(("sequence", room.Num("latest"))))));
+            bool read = room.Num("unread") > 0 || room.Flag("markedUnread");
+            if (read || chatActions)
+                panel.Children.Add(MenuItem("\uE73E", T(read ? "MarkRead" : "MarkUnread"), () => ToggleRead(room)));
+            panel.Children.Add(MenuItem("\uE8B7", T("ChangeFolder"), () => ChangeFolder(room)));
         }
         else if (messageLibrary)
             panel.Children.Add(MenuItem("\uE8B7", T("ByChat"), () => SavedSources(room)));
@@ -357,13 +372,18 @@ public sealed partial class MainPage
             box.Children.Add(Tap(Label(original == null ? T("ReplyNumber") + quote : original.Str("sender") + "  " + Summary(original), 13, Link),
                 () => Open(msg.Str("roomId"), quote), 7, 4, (Dark ? "40" : "16") + Accent, 6));
         }
-        if (msg["attachment"] is JsonObject file && !msg.Flag("deleted"))
+        if (msg["attachment"] is JsonObject voice && voice.Str("mime") == "audio/wav" && !msg.Flag("deleted"))
+        {
+            var origin = api;
+            box.Children.Add(VoicePlayer(voice.Num("size"), () => origin.Bytes(MessagePath(msg) + "/attachment")));
+        }
+        else if (msg["attachment"] is JsonObject file && !msg.Flag("deleted"))
         {
             var preview = Stack(4);
             if (file.Str("mime").StartsWith("image/"))
             {
                 var picture = Box(new ProgressRing { Width = 24, Height = 24, IsActive = true }, Field, 10);
-                picture.Width = Math.Min(224, Math.Max(126, ActualWidth * .5));
+                picture.Width = Math.Min(224, Math.Max(126, UiWidth * .5));
                 picture.Height = 140;
                 preview.Children.Add(picture);
                 picture.Loaded += (_, _) => _ = Picture(picture, MessagePath(msg) + "/attachment");
@@ -372,7 +392,10 @@ public sealed partial class MainPage
             box.Children.Add(Tap(preview, () => Download(msg), 4, 4));
         }
         TextBlock? body = null;
-        if (msg.Str("text") != "" || msg.Flag("deleted"))
+        if (msg["attachment"] == null && !msg.Flag("deleted") && !prefs.Flag("smallEmoji") &&
+            msg.Str("text") is { Length: <= 3 and > 0 } single && SingleEmoji.Contains(single))
+            box.Children.Add(EmojiMark(single, MessageSize * 2.5));
+        else if (msg.Str("text") != "" || msg.Flag("deleted"))
         {
             body = Label(msg.Flag("deleted") ? Summary(msg) : msg.Str("text"), MessageSize,
                 msg.Flag("deleted") ? Soft : Ink, wrap: true);
@@ -387,7 +410,16 @@ public sealed partial class MainPage
         }
         string time = (msg.Flag("edited") ? T("Edited") : "") + msg.Stamp().Split(' ').Last();
         var meta = Across(5, Label(time, 11, own ? Palette.Colors.Receipt : Soft));
-        if (own) meta.Children.Add(Glyph("\uE73E", Palette.Colors.Receipt, 12));
+        if (own)
+        {
+            meta.Children.Add(Glyph("\uE73E", Palette.Colors.Receipt, 12));
+            if (room.Str("type") == "direct" && room.Num("peerRead") >= msg.Seq())
+            {
+                var second = Glyph("\uE73E", Palette.Colors.Receipt, 12);
+                second.Margin = new(-12, 0, 0, 0);
+                meta.Children.Add(second);
+            }
+        }
 
         meta.HorizontalAlignment = HorizontalAlignment.Right;
         if (body != null && box.Children.Last() == body && body.Text.Length <= 32 && !body.Text.Contains('\n'))
@@ -406,7 +438,7 @@ public sealed partial class MainPage
             {
                 string symbol = item.Str("symbol");
                 bool mine = item.Flag("mine");
-                badges.Children.Add(Tap(Label(symbol + " " + item.Num("count"), 12, mine ? "FFFFFF" : Link),
+                badges.Children.Add(Tap(Across(3, EmojiMark(symbol, 13, mine ? "FFFFFF" : Link), Label(item.Num("count").ToString(), 12, mine ? "FFFFFF" : Link)),
                     () => React(msg, symbol), 7, 3, mine ? Accent : "20" + Accent, 12));
             }
             box.Children.Add(HorizontalScroll(badges));
@@ -422,7 +454,7 @@ public sealed partial class MainPage
             b.DoubleTapped += (_, e) =>
             {
                 e.Handled = true;
-                if (quickReact) _ = Run(() => React(msg, "❤️"));
+                if (quickReact) _ = Run(() => React(msg, QuickReaction));
                 else if (CanSend && !msg.Flag("deleted")) _ = Run(() => Quote(msg, false));
             };
             b.KeyDown += (_, e) =>
@@ -436,10 +468,11 @@ public sealed partial class MainPage
         if (!Wide && CanSend && !msg.Flag("deleted")) Swipe(b, () => Quote(msg, false));
         b.RightTapped += (_, e) => { e.Handled = true; _ = Actions(msg, e.GetPosition(Safe)); };
         b.Holding += (_, e) => { if (e.HoldingState == Microsoft.UI.Input.HoldingState.Started) { e.Handled = true; _ = Actions(msg); } };
-        if (right || !Wide) return b;
+        var content = HoverTools(b, msg, right);
+        if (right || !Wide) return content;
         var avatar = own ? AccountAvatar(33) : room.Str("type") == "direct" ? Avatar(room, 33) : Initial(msg.Str("sender"), 33);
         avatar.VerticalAlignment = VerticalAlignment.Bottom;
-        var row = Row(1, avatar, b);
+        var row = Row(1, avatar, content);
         row.ColumnSpacing = 8;
         return row;
     }
@@ -472,10 +505,10 @@ public sealed partial class MainPage
         {
             var bar = Across(3);
             bar.HorizontalAlignment = HorizontalAlignment.Center;
-            foreach (var symbol in new[] { "👍", "❤️", "😂", "🔥", "👏", "🎉" })
+            foreach (var symbol in ReactionSymbols)
             {
                 var chosen = msg["reactions"].Rows().Any(r => r.Flag("mine") && r.Str("symbol") == symbol);
-                var item = Tap(Label(symbol, 22, chosen ? "FFFFFF" : Ink), () => React(msg, symbol), 7, 5,
+                var item = Tap(EmojiMark(symbol, 22, chosen ? "FFFFFF" : Ink), () => React(msg, symbol), 7, 5,
                     chosen ? Accent : "00000000", 21);
                 bar.Children.Add(item);
             }

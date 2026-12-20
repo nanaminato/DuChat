@@ -10,8 +10,8 @@ public sealed partial class MainPage : Page
     private JsonNode rooms = new JsonArray(), settings = Obj(), friends = new JsonArray();
     private JsonObject prefs = Obj();
     private JsonObject? Room => rooms.Rows().FirstOrDefault(r => r.Id() == selected);
-    private bool messageLibrary;
-    private bool Wide => ActualWidth >= 760;
+    private bool messageLibrary, chatActions;
+    private bool Wide => UiWidth >= 760;
     private readonly DispatcherTimer pulse = new() { Interval = TimeSpan.FromSeconds(12) };
     private DateTime last = DateTime.MinValue;
 
@@ -30,7 +30,7 @@ public sealed partial class MainPage : Page
         InitializeComponent();
         Notice.FontFamily = Face;
         Scrim.Click += (_, _) => _ = Close();
-        SizeChanged += (_, _) => Layout();
+        FrameArea.SizeChanged += (_, _) => Layout();
         Wallpaper.SizeChanged += (_, _) => DrawWallpaper();
         ActualThemeChanged += (_, _) =>
         {
@@ -149,6 +149,7 @@ public sealed partial class MainPage : Page
     }
     private void Login(bool register = false, string? serverValue = null, string loginValue = "", string passwordValue = "", string inviteValue = "")
     {
+        ApplyScale();
         ApplyTheme();
         Shell.Visibility = Visibility.Collapsed;
         Access.Visibility = Visibility.Visible;
@@ -211,6 +212,7 @@ public sealed partial class MainPage : Page
     {
         var me = await api.Call("me");
         messageLibrary = me.Flag("messageLibrary");
+        chatActions = me.Flag("chatActions");
         user = me.Str("name");
         api.BindAccount(me.Id());
         scope = Device.Scope(api.Origin + "/" + (me.Id() == "" ? user : me.Id()));
@@ -278,6 +280,7 @@ public sealed partial class MainPage : Page
         archive = false;
         ClearChat();
         drafts.Clear();
+        recentEmoji.Clear();
         pictures.Clear();
         Rail.Children.Clear();
         Chat.Children.Clear();
@@ -330,12 +333,14 @@ public sealed partial class MainPage : Page
         if (full) { settings = config; friends = contacts; user = settings.Str("username"); }
         NotifyChanges(rooms, next);
         rooms = next;
+        if (searchRoom != "" && ScopedChat == null) EndSearch();
         PurgeHistory();
         last = DateTime.UtcNow;
         DrawList();
         Status();
         if (selected == "") return;
         if (Room == null) { await Open(""); return; }
+        if (Room.Num("peerRead") != before.Num("peerRead")) DrawMessages();
         if (full || threadPath != "" || Room.Str("type") == "channel" || Room.Num("revision") != before.Num("revision") || Room.Num("latest") != before.Num("latest") ||
             Room.Num("pinnedMessage") != before.Num("pinnedMessage") || Room.Str("title") != before.Str("title"))
         {
@@ -345,22 +350,35 @@ public sealed partial class MainPage : Page
         else await Mark();
     }
 
+    private double UiWidth => double.IsNaN(Safe.Width) ? ActualWidth : Safe.Width;
+    private double UiHeight => double.IsNaN(Safe.Height) ? ActualHeight : Safe.Height;
+    private int Zoom => prefs.Num("zoom") is >= 100 and <= 150 and var scale ? (int)scale : 100;
+    private void ApplyScale()
+    {
+        var scale = signedIn && FrameArea.ActualWidth >= 760 && !OperatingSystem.IsAndroid() ? Zoom / 100d : 1;
+        Safe.Width = FrameArea.ActualWidth / scale;
+        Safe.Height = FrameArea.ActualHeight / scale;
+        Safe.RenderTransform = scale == 1 ? null : new ScaleTransform { ScaleX = scale, ScaleY = scale };
+    }
+
     private void Layout()
     {
+        ApplyScale();
 #if !__WASM__
         if (personal != null) { DrawPersonal(); return; }
 #endif
-        if (ActualWidth < 1020) Inspector.Visibility = Visibility.Collapsed;
+        if (UiWidth < 1020) Inspector.Visibility = Visibility.Collapsed;
         RailGrip.Visibility = Wide && signedIn ? Visibility.Visible : Visibility.Collapsed;
-        Sidebar.Width = new(Wide ? RailWidth : selected == "" ? ActualWidth : 0);
-        Rail.Visibility = Wide || selected == "" ? Visibility.Visible : Visibility.Collapsed;
-        Conversation.Visibility = Wide || selected != "" ? Visibility.Visible : Visibility.Collapsed;
+        bool showRail = selected == "" || searchRoom != "";
+        Sidebar.Width = new(Wide ? RailWidth : showRail ? UiWidth : 0);
+        Rail.Visibility = Wide || showRail ? Visibility.Visible : Visibility.Collapsed;
+        Conversation.Visibility = Wide || !showRail ? Visibility.Visible : Visibility.Collapsed;
         ResizeSheet();
-        if (signedIn && (wasWide != Wide || Math.Abs(oldWidth - ActualWidth) > 35))
+        if (signedIn && (wasWide != Wide || Math.Abs(oldWidth - UiWidth) > 35))
         {
             if (wasWide != Wide) BuildRail();
             wasWide = Wide;
-            oldWidth = ActualWidth;
+            oldWidth = UiWidth;
             DrawRoom();
         }
     }

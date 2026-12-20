@@ -8,12 +8,67 @@ public sealed partial class MainPage
         var box = Show(T("Settings"), dense: true, tools: [searchButton, Icon("\uE712", T("More"), Advanced)]);
         var info = Stack(2, Label(AccountName, 17, Ink, true), Label("@" + user, 14, Link),
             Label(api.Origin.Authority, 13, Soft));
-        var profile = Row(1, AccountAvatar(72), info, Glyph("\uE70F", Link, 17));
+        var profile = Row(1, AccountAvatar(72), info, Icon("\uED14", T("ProfileQR"), AccountCode, Link));
         profile.ColumnSpacing = 16;
         box.Children.Add(Tap(profile, Profile, 22, 10, radius: 0));
         box.Children.Add(Divider(7));
         AddSettings(box, "");
+        if (!OperatingSystem.IsAndroid() && FrameArea.ActualWidth >= 760) ScaleOptions(box);
         return Task.CompletedTask;
+    }
+
+    private async Task AccountCode()
+    {
+        var panel = Show(T("ProfileQR"), back: Settings);
+        string handle = "@" + user;
+        using var matrix = QRCoder.QRCodeGenerator.GenerateQrCode(handle, QRCoder.QRCodeGenerator.ECCLevel.M);
+        using var qr = new QRCoder.PngByteQRCode(matrix);
+        using var stream = new MemoryStream(qr.GetGraphic(10));
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+        await bitmap.SetSourceAsync(stream.AsRandomAccessStream());
+        var image = new Image { Source = bitmap, Width = 216, Height = 216 };
+        panel.Children.Add(Box(image, "FFFFFF", 12, 4, 4));
+        var name = Label(handle, 17, Link, true);
+        name.HorizontalAlignment = HorizontalAlignment.Center;
+        panel.Children.Add(name);
+        panel.Children.Add(Primary(T("Copy"), () =>
+        {
+            var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            data.SetText(handle);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+            return Settings();
+        }));
+    }
+
+    private void ScaleOptions(StackPanel box)
+    {
+        box.Children.Add(Divider(7));
+        var value = Label(Zoom + "%", 14, Link);
+        var slider = new Slider { Minimum = 100, Maximum = 150, StepFrequency = 5, Value = Zoom };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, T("Scale"));
+        var line = Row(0, slider, value);
+        line.ColumnSpacing = 10;
+        line.Margin = new(22, 0, 22, 6);
+        var reset = MenuItem("\uE772", T("Scale"), () => { slider.Value = 100; return Task.CompletedTask; }, T("ResetZoom"));
+        box.Children.Add(reset);
+        box.Children.Add(line);
+        var delay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
+        slider.ValueChanged += (_, e) =>
+        {
+            value.Text = (int)e.NewValue + "%";
+            delay.Stop();
+            delay.Start();
+        };
+        delay.Tick += (_, _) =>
+        {
+            delay.Stop();
+            prefs["zoom"] = (int)slider.Value;
+            Layout();
+            var viewer = sheetScroll;
+            if (slider.IsLoaded && viewer != null)
+                DispatcherQueue.TryEnqueue(() => viewer.ChangeView(null, viewer.ScrollableHeight, null, true));
+            _ = Run(() => Device.Save("preferences", prefs.ToJsonString()));
+        };
     }
 
     private Task SettingsList()
@@ -37,17 +92,20 @@ public sealed partial class MainPage
             if (text.Contains(query, StringComparison.OrdinalIgnoreCase))
                 box.Children.Add(MenuItem(icon, text, action, hint));
         }
-        Add("\uE77B", T("MyProfile"), Profile);
-        Add("\uEA8F", T("Notifications"), Notifications);
+        Add("\uE77B", T("MyAccount"), Profile);
+        Add("\uEA8F", T("AlertsSounds"), Notifications);
         Add("\uE72E", T("PrivacyAndSecurity"), Privacy);
         Add("\uE8BD", T("ChatSettings"), Appearance);
         Add("\uE8B7", T("ChatFolders"), Folders);
         Add("\uE713", T("Advanced"), Advanced);
         Add("\uE772", T("Devices"), Devices);
         Add("\uE774", T("Language"), ChooseLanguage, LanguageName);
+        if (!OperatingSystem.IsAndroid()) Add("\uE765", T("Keyboard"), KeyboardHelp);
         if (query.Length > 0)
         {
             Add("\uE790", T("Theme"), Appearance);
+            Add("\uE716", T("QuickActions"), QuickActionSettings);
+            if (chatActions) Add("\uE7B8", T("ArchiveSettings"), ArchiveSettings);
             Add("\uE91B", T("ChatBackground"), Appearance);
             Add("\uE7B8", T("Archived"), () => FilterChats("", true));
             Add("\uE72C", T("Sync"), SyncNow);
@@ -149,7 +207,7 @@ public sealed partial class MainPage
             box.Children.Add(Option("\uE8B7", item.Str("name"), () => EditFolder(item)));
         return Task.CompletedTask;
     }
-    private Task EditFolder(JsonObject? item)
+    private Task EditFolder(JsonObject? item, string? initialRoom = null)
     {
         var box = Show(T("EditFolder"), back: Folders);
         var name = Input(T("Name"), item.Str("name"), 30);
@@ -181,7 +239,7 @@ public sealed partial class MainPage
         foreach (var r in Chats)
         {
             bool In(string key) => item?[key] is JsonArray ids && ids.Any(id => id?.ToString() == r.Id());
-            var include = Check(T("Include"), In("include"));
+            var include = Check(T("Include"), In("include") || r.Id() == initialRoom);
             var exclude = Check(T("Exclude"), In("exclude"));
             exclude.Checked += (_, _) => include.IsChecked = false;
             include.Checked += (_, _) => exclude.IsChecked = false;
@@ -235,8 +293,8 @@ public sealed partial class MainPage
             if (room.Flag("muted") || !config.Flag(key) || room.Num("unread") == 0 || (active && selected == room.Id())) continue;
             var old = previous.Rows().FirstOrDefault(r => r.Id() == room.Id());
             if (room.Num("latest") <= old.Num("latest")) continue;
-            Toast(Title(room) + " · " + (config.Flag("preview") ? room.Str("preview") : T("NewMessage")));
-            if (config.Flag("sound")) Device.Notify();
+            Toast(Title(room) + " · " + (!config.Flag("preview") ? T("NewMessage") : room.Flag("lastVoice") ? T("VoiceNote") : room.Str("preview")));
+            if (config.Flag("sound") && !room.Flag("lastSilent")) Device.Notify();
             break;
         }
     }

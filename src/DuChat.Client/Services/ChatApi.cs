@@ -41,7 +41,7 @@ internal static class Wire
         bool Contains(string key) => folder[key] is JsonArray list && list.Any(n => n?.ToString() == room.Id());
         var kind = folder.Str("kind");
         return !Contains("exclude") && (Contains("include") || kind == "all" || kind == room.Str("type") ||
-            (kind == "group" && room.Str("type") == "topic") || (kind == "unread" && room.Num("unread") > 0));
+            (kind == "group" && room.Str("type") == "topic") || (kind == "unread" && (room.Num("unread") > 0 || room.Flag("markedUnread"))));
     }
 }
 

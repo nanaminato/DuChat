@@ -10,12 +10,12 @@ public sealed partial class MainPage
     private int searchRevision;
     private StackPanel? inlineHits;
     private Grid? emojiPanel;
-    private double ChatWidth => ActualWidth - Sidebar.Width.Value -
+    private double ChatWidth => UiWidth - Sidebar.Width.Value -
         (Inspector.Visibility == Visibility.Visible ? Inspector.Width : 0);
 
     private double RailWidth => prefs.Num("railWidth") is > 0 and var stored
-        ? Math.Clamp(stored, 220, Math.Min(490, ActualWidth * .36))
-        : Math.Clamp(ActualWidth * .225, 248, 380);
+        ? Math.Clamp(stored, 220, Math.Min(490, UiWidth * .36))
+        : Math.Clamp(UiWidth * .225, 248, 380);
 
     private void EnableRailResize()
     {
@@ -25,7 +25,7 @@ public sealed partial class MainPage
         RailGrip.ManipulationDelta += (_, e) =>
         {
             if (!Wide || !signedIn) return;
-            prefs["railWidth"] = (int)Math.Clamp(start + e.Cumulative.Translation.X, 220, Math.Min(490, ActualWidth * .36));
+            prefs["railWidth"] = (int)Math.Clamp(start + e.Cumulative.Translation.X, 220, Math.Min(490, UiWidth * .36));
             Sidebar.Width = new(RailWidth);
         };
         void SaveWidth(bool reset)
@@ -46,6 +46,8 @@ public sealed partial class MainPage
     {
         RailGrip.Visibility = Visibility.Collapsed;
         searchRevision++;
+        searchRoom = "";
+        searchDay = null;
         inlineHits = null;
         emojiPanel = null;
         dismissedContacts.Clear();
@@ -69,10 +71,10 @@ public sealed partial class MainPage
     private void PositionPopup()
     {
         if (popupPoint is not { } at) return;
-        Sheet.Width = Math.Min(292, Math.Max(0, ActualWidth - 16));
-        Sheet.MaxHeight = Math.Max(0, ActualHeight - 16);
-        double x = Math.Clamp(at.X, 8, Math.Max(8, ActualWidth - Sheet.Width - 8));
-        double y = Math.Clamp(at.Y, 8, Math.Max(8, ActualHeight - Sheet.ActualHeight - 8));
+        Sheet.Width = Math.Min(292, Math.Max(0, UiWidth - 16));
+        Sheet.MaxHeight = Math.Max(0, UiHeight - 16);
+        double x = Math.Clamp(at.X, 8, Math.Max(8, UiWidth - Sheet.Width - 8));
+        double y = Math.Clamp(at.Y, 8, Math.Max(8, UiHeight - Sheet.ActualHeight - 8));
         Sheet.Margin = new(x, y, 0, 0);
     }
 
@@ -115,6 +117,7 @@ public sealed partial class MainPage
 
     private bool CancelNavigation()
     {
+        if (searchRoom != "") { EndSearch(); return true; }
         if (chosen.Count > 0) { EndSelection(); return true; }
         if (emojiPanel?.Visibility == Visibility.Visible) { emojiPanel.Visibility = Visibility.Collapsed; return true; }
         if (reply > 0 || editing > 0 || attachment != null)
@@ -141,6 +144,7 @@ public sealed partial class MainPage
         }
         else if (ctrl && (e.Key == VirtualKey.K || e.Key == VirtualKey.F && Room == null))
         {
+            if (searchRoom != "") EndSearch();
             if (!Wide && Room != null) _ = Open("");
             search.Focus(FocusState.Keyboard);
             search.SelectAll();
@@ -172,7 +176,7 @@ public sealed partial class MainPage
     // Side panels leave the active timeline and unsent draft mounted.
     private StackPanel Panel(string title, Func<Task>? back = null)
     {
-        if (ActualWidth < 1020 || Room == null) return Show(title, back: back, dense: true);
+        if (UiWidth < 1020 || Room == null) return Show(title, back: back, dense: true);
         _ = Close();
         bool redraw = Inspector.Visibility != Visibility.Visible;
         Inspector.Visibility = Visibility.Visible;

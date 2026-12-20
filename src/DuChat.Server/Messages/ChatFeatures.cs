@@ -43,6 +43,8 @@ sealed partial class ChatStore
             await AddColumn("chat_rooms", "last_activity", "DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)");
             await AddColumn("chat_members", "pinned", "BOOLEAN NOT NULL DEFAULT FALSE");
             await AddColumn("chat_members", "archived", "BOOLEAN NOT NULL DEFAULT FALSE");
+            await AddColumn("chat_members", "marked_unread", "BOOLEAN NOT NULL DEFAULT FALSE");
+            await AddColumn("chat_messages", "silent", "BOOLEAN NOT NULL DEFAULT FALSE");
             await AddColumn("chat_members", "muted", "BOOLEAN NOT NULL DEFAULT FALSE");
             await AddColumn("chat_messages", "attachment_id", "CHAR(36) NULL REFERENCES chat_attachments(id)");
             await AddColumn("chat_messages", "saved_from", "CHAR(36) NULL");
@@ -160,15 +162,20 @@ sealed partial class ChatStore
     }
 
     private static string RequestKey(PostMessage message, ForwardMessage? forward) =>
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { message, forward })));
+        // Keep existing request keys stable when retrying messages from before silent sends.
+        Convert.ToHexString(SHA256.HashData(message.Silent
+            ? JsonSerializer.SerializeToUtf8Bytes(new { message, forward })
+            : JsonSerializer.SerializeToUtf8Bytes(new { message = new { message.ClientId, message.Text, message.ReplyTo, message.AttachmentId }, forward })));
 
-    public async Task<ChatMessage[]> Search(string user, string text, string? room, int offset, string? kind, string? origin)
+    public async Task<ChatMessage[]> Search(string user, string text, string? room, int offset, string? kind, string? origin,
+        DateTime? start, DateTime? end)
     {
         await using var db = await Open();
         await using var cmd = Command(db, null, MessageSelect + """
              JOIN chat_members m ON m.room_id=msg.room_id AND m.user_id=@user
              JOIN chat_rooms r ON r.id=msg.room_id
              WHERE NOT msg.deleted AND (@room IS NULL OR msg.room_id=@room)
+               AND (@start IS NULL OR (msg.sent_at>=@start AND msg.sent_at<@end))
                AND (@text='' OR INSTR(LOWER(msg.body),LOWER(@text))>0 OR INSTR(LOWER(f.name),LOWER(@text))>0)
                AND (@kind IS NULL
                     OR (@kind='media' AND f.mime LIKE 'image/%')
@@ -176,7 +183,8 @@ sealed partial class ChatStore
                     OR (@kind='links' AND (INSTR(LOWER(msg.body),'http://')>0 OR INSTR(LOWER(msg.body),'https://')>0))
                     OR (@kind='saved' AND r.type='saved' AND COALESCE(msg.saved_from,'')=@origin))
              ORDER BY r.last_activity DESC,msg.room_id,msg.seq DESC LIMIT 50 OFFSET @offset
-            """, ("user", user), ("text", text), ("room", room), ("offset", offset), ("kind", kind), ("origin", origin));
+            """, ("user", user), ("text", text), ("room", room), ("offset", offset), ("kind", kind), ("origin", origin),
+            ("start", start), ("end", end));
         await using var reader = await cmd.ExecuteReaderAsync();
         var items = new List<ChatMessage>();
         while (await reader.ReadAsync()) items.Add(Message(reader, reader.GetString(13)));
@@ -291,7 +299,7 @@ sealed partial class ChatStore
     {
         string column = input.Key switch
         {
-            "pinned" => "pinned", "archived" => "archived", "muted" => "muted",
+            "pinned" => "pinned", "archived" => "archived", "muted" => "muted", "markedUnread" => "marked_unread",
             _ => throw new ArgumentException("未知会话设置。"),
         };
         await using var db = await Open();

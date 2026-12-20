@@ -58,6 +58,7 @@ public sealed partial class MainPage
             pulse.Stop();
             ResetNavigation();
             signedIn = false;
+            ApplyScale();
             var previous = api;
             api = null!;
             if (previous != null) _ = previous.DisposeAsync();

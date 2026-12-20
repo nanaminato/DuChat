@@ -45,7 +45,10 @@ def main():
             account(history, message(content))
         subprocess.run(["node", str(ROOT / "tests/message_actions.cjs")], check=True, cwd=ROOT,
                        env=dict(os.environ, TEST_URL=url, TEST_PASSWORD=password, TEST_ROOM=dialog, TEST_SAVED=dest))
-        assert other(history)[-1]["reactions"] == [dict(symbol="👍", count=1, mine=False)]
+        assert other(history)[2]["reactions"] == [dict(symbol="👍", count=1, mine=False)]
+        assert other(history)[3]["attachment"]["mime"] == "audio/wav"
+        assert next(r for r in other("/rooms") if r["id"] == dialog)["lastVoice"]
+        print("PASS voice cancel, preview, single upload, inline playback and save response integrity")
         copied = preview(f"/rooms/{dest}/messages")
         assert [entry["savedSequence"] for entry in copied] == [1, 3]
         assert preview("/saved/sources") == [dict(roomId=dialog, count=2)]

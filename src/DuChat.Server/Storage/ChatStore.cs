@@ -5,14 +5,16 @@ using MySqlConnector;
 sealed record Account(string Id, string Name, string Password);
 sealed record Room(string Id, string Type, string Title, long Latest, long Read, long Unread, long Revision,
     bool Pinned, bool Archived, bool Muted, string? ParentId, bool CanPost, string Preview, DateTime? LastSent,
-    string? AvatarName, string? AvatarVersion, bool PreviewDeleted, long? PinnedMessage, bool CanManage, int ChannelRights = 0, bool SignPosts = false, bool CanModerate = false);
+    string? AvatarName, string? AvatarVersion, bool PreviewDeleted, long? PinnedMessage, bool CanManage, int ChannelRights = 0, bool SignPosts = false, bool CanModerate = false,
+    bool MarkedUnread = false, bool LastSilent = false, string? LastSender = null, long? PeerRead = null,
+    bool LastVoice = false, bool LastOutgoing = false);
 sealed record Attachment(string Id, string Name, string Mime, long Size);
 sealed record ChatMessage(string RoomId, long Sequence, string ClientId, string Sender, string Text, long? ReplyTo,
     Attachment? Attachment, bool Edited, bool Deleted, string? ForwardedFrom, DateTime? SentAt, bool DiscussionRoot = false,
     string? SavedFrom = null, long? SavedSequence = null, ReactionCount[]? Reactions = null);
 sealed record Login(string Name, string Password, string? Invite);
 sealed record OpenRoom(string Type, string? Title, string[] Members);
-sealed record PostMessage(string ClientId, string Text, long? ReplyTo, string? AttachmentId = null);
+sealed record PostMessage(string ClientId, string Text, long? ReplyTo, string? AttachmentId = null, bool Silent = false);
 sealed record ReadTo(long Sequence);
 sealed record MessageChange(string[] Recipients, DiscussionRoomChange? Discussion);
 sealed record DiscussionRoomChange(string Room, string[] Recipients);
@@ -153,7 +155,13 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
               COALESCE(r.type='group' AND r.owner_id=@user,FALSE),
               CASE WHEN r.type<>'channel' THEN 0 WHEN r.owner_id=@user THEN 127
                    ELSE COALESCE((SELECT g.rights FROM chat_channel_admins g WHERE g.room_id=r.id AND g.user_id=@user),0) END, COALESCE(cp.sign_posts,FALSE),
-              COALESCE(gr.owner_id=@user OR gm.administrator,FALSE)
+              COALESCE(gr.owner_id=@user OR gm.administrator,FALSE),m.marked_unread,COALESCE(last.silent,FALSE),
+              CASE WHEN r.type IN ('group','topic') AND NOT last.deleted THEN author.name END,
+              CASE WHEN r.type='direct' AND NOT EXISTS(
+                SELECT 1 FROM chat_blocks b WHERE (b.blocker_id=@user AND b.target_id=p.user_id)
+                 OR (b.blocker_id=p.user_id AND b.target_id=@user)) THEN p.read_to END,
+              COALESCE(NOT last.deleted AND last.body='' AND f.mime='audio/wav',FALSE),
+              COALESCE(r.type='direct' AND last.sender_id=@user,FALSE)
             FROM chat_members m JOIN chat_rooms r ON r.id=m.room_id
             LEFT JOIN chat_rooms gr ON gr.type='group' AND gr.id=IF(r.type='topic',r.parent_id,r.id)
             LEFT JOIN chat_group_moderation gm ON gm.group_id=gr.id AND gm.user_id=@user
@@ -163,6 +171,7 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
             LEFT JOIN chat_user_settings profile ON profile.user_id=peer.id AND profile.section='profile'
             LEFT JOIN chat_profile_pictures picture ON picture.user_id=peer.id
             LEFT JOIN chat_messages last ON last.room_id=r.id AND last.seq=r.latest
+            LEFT JOIN chat_accounts author ON author.id=last.sender_id
             LEFT JOIN chat_attachments f ON f.id=last.attachment_id
             WHERE m.user_id=@user ORDER BY m.pinned DESC,r.last_activity DESC,r.id
             """, ("user", user));
@@ -173,7 +182,9 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
                 reader.GetInt64(6), reader.GetBoolean(7), reader.GetBoolean(8), reader.GetBoolean(9),
                 reader.IsDBNull(10) ? null : reader.GetString(10), reader.GetBoolean(11), reader.GetString(12), ReadTimestamp(reader, 13),
                 reader.IsDBNull(14) ? null : reader.GetString(14), reader.IsDBNull(15) ? null : reader.GetString(15), reader.GetBoolean(16),
-                reader.IsDBNull(17) ? null : reader.GetInt64(17), reader.GetBoolean(18), reader.GetInt32(19), reader.GetBoolean(20), reader.GetBoolean(21)));
+                reader.IsDBNull(17) ? null : reader.GetInt64(17), reader.GetBoolean(18), reader.GetInt32(19), reader.GetBoolean(20), reader.GetBoolean(21),
+                reader.GetBoolean(22), reader.GetBoolean(23), reader.IsDBNull(24) ? null : reader.GetString(24),
+                reader.IsDBNull(25) ? null : reader.GetInt64(25), reader.GetBoolean(26), reader.GetBoolean(27)));
         return rooms.ToArray();
     }
 
@@ -262,13 +273,15 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
         var origin = roomType == "saved" && forward?.RoomId.ToString() != room ? forward : null;
         long seq = checked(latest + 1);
         await using (var insert = Command(db, tx, """
-            INSERT INTO chat_messages(room_id,seq,sender_id,client_id,body,reply_to,attachment_id,forwarded_from,request_key,sent_at,saved_from,saved_seq)
-            VALUES(@room,@seq,@user,@client,@body,@reply,@attachment,@forwarded,@request,UTC_TIMESTAMP(6),@origin,@original);
+            INSERT INTO chat_messages(room_id,seq,sender_id,client_id,body,reply_to,attachment_id,forwarded_from,request_key,sent_at,saved_from,saved_seq,silent)
+            VALUES(@room,@seq,@user,@client,@body,@reply,@attachment,@forwarded,@request,UTC_TIMESTAMP(6),@origin,@original,@silent);
             UPDATE chat_rooms SET latest=@seq,last_activity=CURRENT_TIMESTAMP(6) WHERE id=@room;
-            UPDATE chat_members SET archived=FALSE WHERE room_id=@room AND archived AND NOT muted AND user_id<>@user;
+            UPDATE chat_members SET archived=FALSE WHERE room_id=@room AND archived AND NOT muted AND user_id<>@user
+                AND NOT EXISTS (SELECT 1 FROM chat_user_settings s WHERE s.user_id=chat_members.user_id
+                    AND s.section='archive' AND JSON_UNQUOTE(JSON_EXTRACT(s.value,'$.keep'))='true');
             """, ("room", room), ("seq", seq), ("user", user), ("client", input.ClientId), ("body", input.Text), ("reply", input.ReplyTo),
             ("attachment", attachment?.Id), ("forwarded", forwardedFrom), ("request", requestKey),
-            ("origin", origin?.RoomId.ToString()), ("original", origin?.Sequence)))
+            ("silent", input.Silent), ("origin", origin?.RoomId.ToString()), ("original", origin?.Sequence)))
             await insert.ExecuteNonQueryAsync();
         if (commentRoot is { } root)
         {
@@ -288,13 +301,20 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
             SavedFrom: origin?.RoomId.ToString(), SavedSequence: origin?.Sequence), recipients, true, discussion);
     }
 
-    public async Task<bool> MarkRead(string user, string room, long seq)
+    public async Task<string[]?> MarkRead(string user, string room, long seq)
     {
         await using var db = await Open();
         await using var cmd = Command(db, null, """
-            UPDATE chat_members SET read_to=GREATEST(read_to, LEAST((SELECT latest FROM chat_rooms WHERE id=@room),@seq)) WHERE room_id=@room AND user_id=@user
+            UPDATE chat_members SET marked_unread=FALSE,read_to=GREATEST(read_to, LEAST((SELECT latest FROM chat_rooms WHERE id=@room),@seq)) WHERE room_id=@room AND user_id=@user
             """, ("room", room), ("user", user), ("seq", seq));
-        return await cmd.ExecuteNonQueryAsync() != 0;
+        if (await cmd.ExecuteNonQueryAsync() == 0) return null;
+        await using var peer = Command(db, null, """
+            SELECT m.user_id FROM chat_members m JOIN chat_rooms r ON r.id=m.room_id
+            WHERE r.id=@room AND r.type='direct' AND m.user_id<>@user
+              AND NOT EXISTS (SELECT 1 FROM chat_blocks b WHERE (b.blocker_id=@user AND b.target_id=m.user_id)
+                 OR (b.blocker_id=m.user_id AND b.target_id=@user))
+            """, ("room", room), ("user", user));
+        return await peer.ExecuteScalarAsync() is string id ? [user, id] : [user];
     }
 
     internal static async Task<bool> IsMember(DbConnection db, DbTransaction? tx, string room, string user)

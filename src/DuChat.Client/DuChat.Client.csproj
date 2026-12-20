@@ -18,14 +18,16 @@
     <NoWarn>$(NoWarn);PRI257</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/VoiceClip.cs" Link="Services/VoiceClip.cs" />
     <EmbeddedResource Include="Localization/*.json" WithCulture="false" LogicalName="DuChat.Localization.%(Filename).json" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' != 'net11.0-browserwasm'">
     <Compile Include="../DuChat.Personal/*.cs" Link="Personal/%(Filename)%(Extension)" />
-    <PackageReference Include="QRCoder" Version="1.9.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-desktop'">
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-android'">

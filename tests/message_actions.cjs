@@ -54,6 +54,66 @@ async function run(browser) {
       return JSON.parse(await read('preferences')).railWidth;
     });
     assert.ok(width > 310 && width < 350);
+    // Never access hardware. A zero-valued source still exercises MediaRecorder and WAV conversion.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => {
+        const audio = window.testAudio ??= new AudioContext();
+        const output = audio.createMediaStreamDestination();
+        const zero = audio.createConstantSource();
+        zero.offset.value = 0;
+        zero.connect(output);
+        zero.start();
+        window.testTrack = output.stream.getAudioTracks()[0];
+        return output.stream;
+      } });
+    });
+    let uploads = 0;
+    page.on('request', r => { if (r.url() === api + 'attachments') uploads++; });
+    const reopen = response('rooms/' + room + '/messages');
+    await click(126, 88);
+    await reopen;
+    const startVoice = async () => {
+      await click(1128, 766);
+      await click(564, 412);
+      await page.waitForFunction(() => window.testTrack?.readyState === 'live', null, { timeout: 4500 });
+    };
+    await startVoice();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.testTrack.readyState === 'ended');
+    await page.waitForTimeout(450);
+    await startVoice();
+    await page.waitForTimeout(1000);
+    await click(560, 395);
+    await page.waitForFunction(() => window.testTrack.readyState === 'ended');
+    await page.waitForTimeout(650);
+    assert.equal(uploads, 0, 'cancel and preview must stay local');
+    const posted = response('rooms/' + room + '/messages', 'POST');
+    await click(575, 412);
+    const delivery = await posted;
+    assert.ok(delivery.ok());
+    assert.equal(uploads, 1);
+    const voice = await delivery.json();
+    assert.equal(voice.attachment.mime, 'audio/wav');
+    assert.ok(voice.attachment.size > 44);
+    // Use the real browser network stack. File download handlers can return a
+    // successful-looking 204 to fetch even when a separate HTTP client gets 200.
+    const path = 'rooms/' + room + '/messages/' + voice.sequence + '/attachment';
+    const streamed = await page.evaluate(async url => {
+      const read = async query => {
+        const r = await fetch(url + query, { headers: { 'X-DuChat': '1' } });
+        const bytes = await r.arrayBuffer();
+        return { status: r.status, size: bytes.byteLength, disposition: r.headers.get('content-disposition'),
+          hash: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))) };
+      };
+      return [await read(''), await read('?download=false')];
+    }, api + path);
+    for (const r of streamed) {
+      assert.equal(r.status, 200);
+      assert.equal(r.size, voice.attachment.size);
+      assert.equal(r.disposition, null);
+    }
+    assert.deepEqual(streamed[0].hash, streamed[1].hash);
+    await page.evaluate(() => window.testAudio.close());
     assert.deepEqual(errors, []);
   } catch (error) {
     await page.screenshot({ path: 'data/message-actions-failure.png' });

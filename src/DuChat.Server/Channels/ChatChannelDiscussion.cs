@@ -86,8 +86,8 @@ sealed partial class ChatStore
             throw new InvalidOperationException("The linked discussion group is unavailable.");
         long root = checked(latest + 1);
         await using var insert = Command(db, tx, """
-            INSERT INTO chat_messages(room_id,seq,sender_id,client_id,body,attachment_id,forwarded_from,sent_at)
-            SELECT @group,@root,msg.sender_id,@client,msg.body,msg.attachment_id,r.title,msg.sent_at
+            INSERT INTO chat_messages(room_id,seq,sender_id,client_id,body,attachment_id,forwarded_from,sent_at,silent)
+            SELECT @group,@root,msg.sender_id,@client,msg.body,msg.attachment_id,r.title,msg.sent_at,msg.silent
             FROM chat_messages msg JOIN chat_rooms r ON r.id=msg.room_id
             WHERE msg.room_id=@channel AND msg.seq=@post;
             INSERT INTO chat_channel_threads(channel_id,post_seq,group_id,root_seq)

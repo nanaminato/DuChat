@@ -4,7 +4,7 @@ self.addEventListener('push', event => {
     try { data = event.data.json(); } catch { return; }
     if (!/^[0-9a-f-]{36}$/i.test(data.room) || typeof data.title !== 'string' || typeof data.body !== 'string') return;
     await self.registration.showNotification(data.title.slice(0, 100), {
-      body: data.body.slice(0, 160), tag: 'chat-' + data.room, data: { room: data.room, sequence: data.sequence, commentChannel: data.commentChannel, commentPost: data.commentPost },
+      silent: data.silent === true, body: data.body.slice(0, 160), tag: 'chat-' + data.room, data: { room: data.room, sequence: data.sequence, commentChannel: data.commentChannel, commentPost: data.commentPost },
     });
   })());
 });

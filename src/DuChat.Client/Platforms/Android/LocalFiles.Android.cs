@@ -12,7 +12,19 @@ public partial class MainActivity
 {
     internal static string? Invitation;
     private const string LocalPermission = "android.permission.ACCESS_LOCAL_NETWORK";
+    private TaskCompletionSource<bool>? microphone;
     private TaskCompletionSource<bool>? permission;
+
+    internal async Task<bool> Microphone()
+    {
+        const string audio = Android.Manifest.Permission.RecordAudio;
+        if (CheckSelfPermission(audio) == Permission.Granted) return true;
+        if (microphone != null) return await microphone.Task;
+        microphone = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = microphone.Task;
+        RequestPermissions([audio], 713);
+        return await pending;
+    }
     private TaskCompletionSource<AndroidUri?>? choosing;
 
     private static void ReceiveInvitation(Intent? intent)
@@ -35,6 +47,11 @@ public partial class MainActivity
     public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Permission[] grantResults)
     {
         base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 713)
+        {
+            microphone?.TrySetResult(grantResults.Length > 0 && grantResults[0] == Permission.Granted);
+            microphone = null;
+        }
         if (requestCode != 712) return;
         permission?.TrySetResult(grantResults.Length > 0 && grantResults[0] == Permission.Granted);
         permission = null;

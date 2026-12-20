@@ -27,15 +27,20 @@ static class ChatFeatureEndpoints
                 return Results.NoContent();
             });
 
-        api.MapGet("/search", async (string q, Guid? room, int? offset, string? kind, Guid? origin, ClaimsPrincipal user) =>
+        api.MapGet("/search", async (string q, Guid? room, int? offset, string? kind, Guid? origin,
+            DateTimeOffset? start, DateTimeOffset? end, ClaimsPrincipal user) =>
         {
             string term = q.Trim();
             if (kind is not (null or "media" or "links" or "files" or "saved") ||
                 (kind != null && room == null) || (origin != null && kind != "saved")) return Results.BadRequest();
-            return (term.Length == 0 && kind == null) || term.Length > 100
+            if (start.HasValue != end.HasValue || start.HasValue &&
+                (room == null || start >= end || (end - start)?.TotalHours > 27 || start.Value.UtcDateTime.Year < 1000))
+                return Results.BadRequest();
+            return (term.Length == 0 && kind == null && !start.HasValue) || term.Length > 100
                 ? Results.BadRequest("请输入 1–100 个字符。")
                 : offset < 0 ? Results.BadRequest("搜索偏移量无效。")
-                : Results.Ok(await store.Search(Id(user), term, room?.ToString(), offset ?? 0, kind, origin?.ToString() ?? ""));
+                : Results.Ok(await store.Search(Id(user), term, room?.ToString(), offset ?? 0, kind, origin?.ToString() ?? "",
+                    start?.UtcDateTime, end?.UtcDateTime));
         });
 
         api.MapPost("/attachments", async (HttpRequest request, ClaimsPrincipal user) =>
@@ -69,7 +74,11 @@ static class ChatFeatureEndpoints
                 if (file is null) return Results.NotFound();
                 response.Headers.CacheControl = "private, no-store";
                 response.Headers["X-Content-Type-Options"] = "nosniff";
-                return Results.File(file.Content, file.Mime, download == true || !file.Mime.StartsWith("image/") ? file.Name : null);
+                // A client that already has a save picker consumes the bytes itself.
+                // Sending a second download instruction can hand the request to a download manager.
+                if (download == false) return Results.Bytes(file.Content, "application/octet-stream");
+                bool inline = file.Mime.StartsWith("image/") || file.Mime == "audio/wav";
+                return Results.File(file.Content, file.Mime, download == true || !inline ? file.Name : null);
             });
 
         api.MapPost("/rooms/{room:guid}/messages/{seq:long}/edit",
@@ -151,6 +160,7 @@ static class ChatFeatureEndpoints
         if (data.StartsWith(new byte[] { 255, 216, 255 })) return "image/jpeg";
         if (data.StartsWith("GIF87a"u8) || data.StartsWith("GIF89a"u8)) return "image/gif";
         if (data.Length >= 12 && data.StartsWith("RIFF"u8) && data[8..12].SequenceEqual("WEBP"u8)) return "image/webp";
+        if (DuChat.VoiceClip.Valid(data)) return "audio/wav";
         return "application/octet-stream";
     }
 }

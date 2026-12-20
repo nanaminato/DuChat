@@ -26,6 +26,8 @@ public sealed partial class MainPage
     private void Composer()
     {
         footer.Children.Clear();
+        emojiHost.Children.Clear();
+        emojiPanel = null;
         renderedTarget = Destination;
         writable = CanSend;
         if (!writable)
@@ -76,42 +78,46 @@ public sealed partial class MainPage
         var emoji = emojiPanel = new Grid { Visibility = Visibility.Collapsed };
         var picker = Icon("\uE899", T("Emoji"), () =>
         {
-            emoji.Visibility = emoji.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            if (emoji.Visibility == Visibility.Visible) emoji.Visibility = Visibility.Collapsed;
+            else OpenEmoji(emoji, field);
             return Task.CompletedTask;
         });
         var send = Icon(editing > 0 ? "\uE73E" : "\uE724", T("Send"), Send, Link);
-        var row = Row(1, attach, field, picker, send);
-        var stack = Stack(0);
-        var choices = Stack(1);
-        foreach (var group in new[] { "😀 😄 😂 😊 😍 🥰", "👍 👏 🙏 💪 👌 👋", "❤️ 🎉 🔥 ☕ 🌟 🎁" })
+        if (chatActions && editing == 0)
         {
-            var strip = new Grid();
-            foreach (string symbol in group.Split(' '))
+            send.RightTapped += (_, e) => { e.Handled = true; SendOptions(e.GetPosition(Safe)); };
+            send.Holding += (_, e) =>
             {
-                var text = new TextBlock { Text = symbol, FontSize = 21, FontFamily = Face,
-                    Foreground = Paint(Ink), HorizontalAlignment = HorizontalAlignment.Center };
-                var button = Tap(text, () =>
+                if (e.HoldingState == Microsoft.UI.Input.HoldingState.Started)
                 {
-                    int at = field.SelectionStart;
-                    var next = field.Text.Remove(at, field.SelectionLength).Insert(at, symbol);
-                    if (next.Length <= field.MaxLength)
-                    {
-                        field.Text = next;
-                        field.Focus(FocusState.Programmatic);
-                        field.Select(at + symbol.Length, 0);
-                    }
-                    emoji.Visibility = Visibility.Collapsed;
-                    return Task.CompletedTask;
-                }, 0, 5);
-                Grid.SetColumn(button, strip.ColumnDefinitions.Count);
-                strip.ColumnDefinitions.Add(new ColumnDefinition());
-                strip.Children.Add(button);
-            }
-            choices.Children.Add(strip);
+                    e.Handled = true;
+                    SendOptions(e.GetPosition(Safe));
+                }
+            };
         }
-        choices.MaxWidth = 342;
-        emoji.Children.Add(choices);
-        stack.Children.Add(emoji);
+        var mic = Icon("\uE720", T("VoiceNote"), VoiceDialog);
+        void ShowSendButton()
+        {
+            bool record = chatActions && editing == 0 && attachment == null && field.Text.Length == 0;
+            mic.Visibility = record ? Visibility.Visible : Visibility.Collapsed;
+            send.Visibility = record ? Visibility.Collapsed : Visibility.Visible;
+        }
+        ShowSendButton();
+        field.TextChanged += (_, _) => ShowSendButton();
+        var row = Row(1, attach, field, picker, mic, send);
+        var stack = Stack(0);
+        if (Wide)
+        {
+            emoji.Background = Paint(Paper);
+            emoji.CornerRadius = new(10);
+            emoji.Padding = new(6);
+            emoji.BorderBrush = Paint(Line);
+            emoji.BorderThickness = new(1);
+            emoji.Margin = new(0, 0, 12, 8);
+            emojiHost.Children.Add(emoji);
+        }
+        else stack.Children.Add(emoji);
+        field.GotFocus += (_, _) => emoji.Visibility = Visibility.Collapsed;
         if (reply > 0 || editing > 0 || attachment != null)
         {
             string hint = (editing > 0 ? T("EditingPrefix") : reply > 0 ? T("ReplyPrefix") : "") +
@@ -128,7 +134,17 @@ public sealed partial class MainPage
         footer.Children.Add(area);
     }
 
-    private async Task Send()
+    private void SendOptions(Windows.Foundation.Point point)
+    {
+        var box = ContextActions(T("Send"), point);
+        box.Children.Add(MenuItem("\uE724", T("Send"), async () => { await Close(); await SendMessage(false); }));
+        box.Children.Add(MenuItem("\uE7ED", T("SendSilent"), async () => { await Close(); await SendMessage(true); }));
+    }
+
+    private Task Send() => Overlay.Visibility == Visibility.Visible ? Task.CompletedTask :
+        SendMessage(chatActions && prefs.Flag("silentSend"));
+
+    private async Task SendMessage(bool silent)
     {
         if (sending || input == null || !CanSend) return;
         string text = input.Text.Trim();
@@ -150,6 +166,7 @@ public sealed partial class MainPage
             var id = Guid.NewGuid().ToString();
             long root = reply > 0 ? reply : thread.Num("rootSequence");
             var item = Obj(("id", id), ("room", Destination), ("thread", threadPath), ("text", text), ("replyTo", root > 0 ? root : null));
+            if (silent) item["silent"] = true;
             if (attachment is { } file)
             {
                 item["name"] = file.Name;
@@ -187,6 +204,7 @@ public sealed partial class MainPage
                 {
                     var id = item.Id();
                     var body = Obj(("clientId", id), ("text", item.Str("text")), ("replyTo", item["replyTo"]?.DeepClone()));
+                    if (item.Flag("silent")) body["silent"] = true;
                     if (item["data"] != null)
                     {
                         var upload = await source.Upload(item.Str("name"), Convert.FromBase64String(item.Str("data")), id);
@@ -243,13 +261,17 @@ public sealed partial class MainPage
     }
     private async Task Download(JsonObject msg)
     {
+        var source = api;
         string name = Path.GetFileName(msg["attachment"].Str("name"));
         var save = new FileSavePicker { SuggestedFileName = name };
         string ext = Path.GetExtension(name);
         save.FileTypeChoices.Add(T("File"), new List<string> { ext == "" ? ".bin" : ext });
         var file = await save.PickSaveFileAsync();
-        if (file == null) return;
-        var bytes = await api.Bytes(MessagePath(msg) + "/attachment?download=true");
+        if (file == null || source != api) return;
+        var bytes = await source.Bytes(MessagePath(msg) + "/attachment?download=false");
+        if (source != api) return;
+        if (bytes.Length == 0 || bytes.Length != msg["attachment"].Num("size"))
+            throw new InvalidDataException(T("DownloadIncomplete"));
         await FileIO.WriteBytesAsync(file, bytes);
         await Close();
         Toast(T("Saved"));

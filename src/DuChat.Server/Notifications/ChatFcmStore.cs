@@ -69,7 +69,7 @@ sealed partial class ChatStore
             SELECT q.id,f.device_id,f.token,d.user_id,q.room_id,q.seq,
               IF(r.type='direct',a.name,r.title),
               IF(JSON_UNQUOTE(JSON_EXTRACT(s.value,'$.preview'))='false','新消息',COALESCE(NULLIF(LEFT(msg.body,140),''),f2.name,'新消息')),
-              COALESCE(JSON_UNQUOTE(JSON_EXTRACT(s.value,'$.sound')),'true')<>'false',IF(channel_post.deleted, NULL, subscription.room_id),
+              NOT msg.silent AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(s.value,'$.sound')),'false')<>'false',IF(channel_post.deleted, NULL, subscription.room_id),
               IF(subscription.room_id IS NULL OR channel_post.deleted, NULL, thread.post_seq),f.installation_id
             FROM chat_fcm_queue q JOIN chat_fcm_devices f ON f.device_id=q.device_id
             JOIN chat_devices d ON d.id=f.device_id

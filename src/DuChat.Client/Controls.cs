@@ -113,12 +113,12 @@ public sealed partial class MainPage
     {
         if (popupPoint != null) { PositionPopup(); return; }
         bool dialog = signedIn && !drawer;
-        bool floating = dialog && ActualWidth >= 520 && ActualHeight >= 480;
+        bool floating = dialog && UiWidth >= 520 && UiHeight >= 480;
         double width = drawer ? 272 : dialog ? 394 : Sheet.HorizontalAlignment == HorizontalAlignment.Left ? 340 : 440;
         Sheet.MaxWidth = dialog && !floating ? double.PositiveInfinity : 440;
-        Sheet.Width = Math.Min(ActualWidth, dialog && !floating ? ActualWidth : width);
+        Sheet.Width = Math.Min(UiWidth, dialog && !floating ? UiWidth : width);
         Sheet.VerticalAlignment = floating ? VerticalAlignment.Center : VerticalAlignment.Stretch;
-        Sheet.MaxHeight = floating ? Math.Min(754, ActualHeight - 62) : double.PositiveInfinity;
+        Sheet.MaxHeight = floating ? Math.Min(754, UiHeight - 62) : double.PositiveInfinity;
         Sheet.CornerRadius = new(floating ? 9 : 0);
     }
 
@@ -128,6 +128,7 @@ public sealed partial class MainPage
 #if !__WASM__
         discoveryList = null;
 #endif
+        StopAudio();
         ResetPopup();
         choosingLanguage = renderingAppearance = drawer = false;
         sheetBack = back;
@@ -153,6 +154,7 @@ public sealed partial class MainPage
     }
     private Task Close()
     {
+        StopAudio();
         ResetPopup();
         drawer = false;
         sheetBack = null;

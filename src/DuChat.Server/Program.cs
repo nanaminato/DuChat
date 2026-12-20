@@ -158,7 +158,7 @@ api.MapPost("/login", async (Login body, PasswordHasher<Account> hash, HttpConte
     return Results.Ok(new { account.Name });
 });
 var secured = api.MapGroup("").RequireAuthorization();
-secured.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { id = Id(user), name = user.Identity!.Name, messageLibrary = true }));
+secured.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { id = Id(user), name = user.Identity!.Name, messageLibrary = true, chatActions = true }));
 secured.MapPost("/logout", async (HttpContext ctx, ChatConnections sockets) =>
 {
     sockets.Abort(await store.RevokeDevices(Id(ctx.User), ChatSettingsEndpoints.Device(ctx.User)));
@@ -217,8 +217,9 @@ secured.MapPost("/rooms/{room:guid}/messages", async (Guid room, PostMessage req
 secured.MapPost("/rooms/{room:guid}/read", async (Guid room, ReadTo request, ClaimsPrincipal user, IHubContext<ChatHub> hub) =>
 {
     if (request.Sequence < 0) return Results.BadRequest();
-    if (!await store.MarkRead(Id(user), room.ToString(), request.Sequence)) return Results.NotFound();
-    await hub.Clients.User(Id(user)).SendAsync("readChanged", room.ToString());
+    var recipients = await store.MarkRead(Id(user), room.ToString(), request.Sequence);
+    if (recipients == null) return Results.NotFound();
+    await hub.Clients.Users(recipients).SendAsync("readChanged", room.ToString());
     return Results.NoContent();
 });
 ChatFeatureEndpoints.Map(secured, store);

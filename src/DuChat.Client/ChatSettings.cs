@@ -18,11 +18,11 @@ public sealed partial class MainPage
             title.Margin = new(22, 15, 18, 11);
             box.Children.Add(title);
         }
-        void Toggle(string key, string caption)
+        void Toggle(string key, string caption, bool inverted = false)
         {
-            var check = Check(T(caption), prefs.Flag(key));
+            var check = Check(T(caption), prefs.Flag(key) != inverted);
             check.Margin = new(21, 4, 14, 4);
-            check.Click += async (_, _) => await Run(() => SaveAppearance(() => prefs[key] = check.IsChecked == true));
+            check.Click += async (_, _) => await Run(() => SaveAppearance(() => prefs[key] = (check.IsChecked == true) != inverted));
             box.Children.Add(check);
         }
         Grid Strip()
@@ -92,6 +92,10 @@ public sealed partial class MainPage
         box.Children.Add(preview);
         Toggle("leftAlign", "LeftAlign");
         box.Children.Add(Divider(7));
+        Section("QuickActions");
+        box.Children.Add(MenuItem(RailAction.Icon, T(RailAction.Label), QuickActionSettings, "›"));
+        var hint = Label(T("QuickActionsHint"), 13, Soft, wrap: true);
+        box.Children.Add(Box(hint, Field, 0, 21, 9));
         Section("Messages");
         var value = Label(MessageSize.ToString(), 14, Link);
         var slider = new Slider { Minimum = 12, Maximum = 22, StepFrequency = 1, Value = MessageSize };
@@ -116,6 +120,7 @@ public sealed partial class MainPage
                 var choice = new RadioButton
                 {
                     Content = Label(T(ctrl ? "SendCtrlEnter" : "SendEnter"), 14, wrap: true),
+                    GroupName = "sendShortcut",
                     IsChecked = prefs.Flag("ctrlSend") == ctrl,
                     Margin = new(20, 0, 12, 0)
                 };
@@ -127,21 +132,39 @@ public sealed partial class MainPage
                 box.Children.Add(choice);
             }
         }
+        if (chatActions) Toggle("silentSend", "SendSilent");
         if (messageLibrary)
         {
-            bool reaction = prefs.Flag("doubleReact");
-            box.Children.Add(MenuItem("\uE97A", T(reaction ? "DoubleReact" : "DoubleReply"), () =>
-                SaveAppearance(() =>
+            foreach (bool react in new[] { false, true })
+            {
+                var action = new RadioButton
                 {
-                    prefs["doubleReact"] = !reaction;
-                    prefs["doubleReply"] = reaction;
-                }), reaction ? "❤️" : "↩"));
+                    Content = Label(T(react ? "ReactOnDouble" : "ReplyOnDouble"), 14, wrap: true),
+                    GroupName = "doubleTap", IsChecked = react == prefs.Flag("doubleReact"),
+                    Margin = new(20, 0, 12, 0)
+                };
+                action.Click += async (_, _) =>
+                {
+                    prefs["doubleReact"] = react;
+                    prefs["doubleReply"] = !react;
+                    await Run(() => Device.Save("preferences", prefs.ToJsonString()));
+                };
+                box.Children.Add(action);
+            }
+            box.Children.Add(MenuItem("\uE899", T("QuickReaction"), ReactionSettings, QuickReaction));
         }
         else Toggle("doubleReply", "DoubleReply");
+        if (!OperatingSystem.IsAndroid())
+        {
+            Toggle("hideReply", "ReplyButton", true);
+            if (messageLibrary) Toggle("hideReact", "ReactButton", true);
+        }
+        Toggle("smallEmoji", "LargeEmoji", true);
         Toggle("showTabs", "ShowTabs");
         if (!OperatingSystem.IsAndroid()) box.Children.Add(MenuItem("\uE765", T("Keyboard"), KeyboardHelp));
         box.Children.Add(Divider(7));
         box.Children.Add(MenuItem("\uE8B7", T("ChatFolders"), Folders));
+        if (chatActions) box.Children.Add(MenuItem("\uE7B8", T("ArchiveSettings"), ArchiveSettings));
         box.Children.Add(MenuItem("\uE7B8", T("Archived"), () => FilterChats("", true)));
         box.Children.Add(MenuItem("\uE72C", T("ResetAppearance"), ResetStyle));
         return Task.CompletedTask;

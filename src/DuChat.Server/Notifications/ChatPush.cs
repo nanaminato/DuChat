@@ -10,7 +10,7 @@ using MySqlConnector;
 sealed record PushKeys(string P256dh, string Auth);
 sealed record DevicePush(string Endpoint, PushKeys Keys, string Language);
 sealed record PushDelivery(long Id, string Device, string Endpoint, string P256dh, string Auth,
-    string Room, long Sequence, string Title, string Preview, string Language, string? CommentChannel, long? CommentPost);
+    string Room, long Sequence, string Title, string Preview, string Language, string? CommentChannel, long? CommentPost, bool Silent);
 sealed record PushIdentity(string PublicKey, string PrivateKey);
 
 sealed partial class ChatStore
@@ -126,7 +126,8 @@ sealed partial class ChatStore
             SELECT q.id,p.device_id,p.endpoint,p.p256dh,p.auth,r.id,q.seq,
               IF(r.type='direct',a.name,r.title),
               IF(JSON_UNQUOTE(JSON_EXTRACT(s.value,'$.preview'))='false','',COALESCE(NULLIF(LEFT(msg.body,140),''),f.name,'')),p.language, IF(channel_post.deleted, NULL, subscription.room_id),
-              IF(subscription.room_id IS NULL OR channel_post.deleted, NULL, thread.post_seq)
+              IF(subscription.room_id IS NULL OR channel_post.deleted, NULL, thread.post_seq),
+              msg.silent OR COALESCE(JSON_UNQUOTE(JSON_EXTRACT(s.value,'$.sound')),'false')='false'
             FROM chat_push_queue q JOIN chat_push_devices p ON p.device_id=q.device_id
             JOIN chat_devices d ON d.id=p.device_id
             JOIN chat_rooms r ON r.id=q.room_id
@@ -165,7 +166,7 @@ sealed partial class ChatStore
         await using var reader = await cmd.ExecuteReaderAsync();
         return await reader.ReadAsync() ? new(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
             reader.GetString(4), reader.GetString(5), reader.GetInt64(6), reader.GetString(7), reader.GetString(8), reader.GetString(9),
-            reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetInt64(11)) : null;
+            reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetInt64(11), reader.GetBoolean(12)) : null;
     }
 
     public async Task FinishPush(long id)
@@ -223,7 +224,7 @@ sealed class ChatPush(ChatStore store, PushIdentity identity, string subject, IL
                         subscription.SetKey(PushEncryptionKeyName.P256DH, push.P256dh);
                         subscription.SetKey(PushEncryptionKeyName.Auth, push.Auth);
                         var notification = new PushMessage(ChatStore.ToJson(new { room = push.Room, sequence = push.Sequence, title = push.Title,
-                            commentChannel = push.CommentChannel, commentPost = push.CommentPost,
+                            silent = push.Silent, commentChannel = push.CommentChannel, commentPost = push.CommentPost,
                             body = push.Preview.Length > 0 ? push.Preview : push.Language == "en" ? "New message" : "新消息" })) { TimeToLive = 900 };
                         await client.RequestPushMessageDeliveryAsync(subscription, notification, vapid, VapidAuthenticationScheme.Vapid, timeout.Token);
                         await store.FinishPush(id);

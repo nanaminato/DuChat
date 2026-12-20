@@ -7,6 +7,7 @@ using MySqlConnector;
 
 sealed record ProfileSettings(string DisplayName = "", string Bio = "", string? AvatarVersion = null);
 sealed record NotificationSettings(bool Direct = true, bool Groups = true, bool Channels = true, bool Preview = true, bool Sound = false);
+sealed record ArchiveSettings(bool Keep = false);
 sealed record PrivacySettings(bool GroupInvites = true);
 sealed record ChatFolder(string Name, string Kind, string[]? Include = null, string[]? Exclude = null);
 sealed record PasswordChange(string Current, string NewPassword);
@@ -161,6 +162,7 @@ static class ChatSettingsEndpoints
                 username = user.Identity!.Name,
                 profile = (await store.GetSetting(id, "profile", new ProfileSettings())) with { AvatarVersion = await store.AvatarVersion(id) },
                 notifications = await store.GetSetting(id, "notifications", new NotificationSettings()),
+                archive = await store.GetSetting(id, "archive", new ArchiveSettings()),
                 privacy = await store.GetSetting(id, "privacy", new PrivacySettings()),
                 folders = await store.GetSetting<ChatFolder[]>(id, "folders", []),
             });
@@ -202,6 +204,8 @@ static class ChatSettingsEndpoints
         });
         api.MapPost("/settings/notifications", (NotificationSettings value, ClaimsPrincipal user, IHubContext<ChatHub> hub) =>
             Put(value, "notifications", user, hub));
+        api.MapPost("/settings/archive", (ArchiveSettings value, ClaimsPrincipal user, IHubContext<ChatHub> hub) =>
+            Put(value, "archive", user, hub));
         api.MapPost("/settings/privacy", (PrivacySettings value, ClaimsPrincipal user, IHubContext<ChatHub> hub) =>
             Put(value, "privacy", user, hub));
         api.MapPost("/settings/folders", async (ChatFolder[] value, ClaimsPrincipal user, IHubContext<ChatHub> hub) =>
