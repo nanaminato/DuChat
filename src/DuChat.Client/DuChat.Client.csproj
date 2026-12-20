@@ -22,7 +22,7 @@
     <Compile Include="../Shared/VoiceClip.cs" Link="Services/VoiceClip.cs" />
     <EmbeddedResource Include="$(DuChatLanProfile)" LogicalName="DuChat.Lan.json"
                       Condition="'$(DuChatLanProfile)' != '' and '$(TargetFramework)' != 'net11.0-browserwasm'" />
-    <EmbeddedResource Include="Features/MediaViewer/viewer.html;Features/MediaViewer/viewer.css;Features/MediaViewer/viewer.js"
+    <EmbeddedResource Include="Features/MediaViewer/viewer.html;Features/MediaViewer/viewer.css;Features/MediaViewer/viewer.js;Features/AvatarCrop/crop.html;Features/AvatarCrop/crop.css;Features/AvatarCrop/crop.js"
                       LogicalName="DuChat.Viewer.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Localization/*.json" WithCulture="false" LogicalName="DuChat.Localization.%(Filename).json" />
     <PackageReference Include="QRCoder" Version="1.9.0" />

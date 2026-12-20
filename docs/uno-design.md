@@ -88,6 +88,14 @@
 - 收到变更后，`Signal` 合并事件，`Refresh` 核对会话和权限，必要时调用 `Fetch`。消息按 `DrawMessages`、`Bubble`、`LinkText` 的顺序生成时间线、气泡和正文。
 - 发送时，`SendMessage` 将内容写入待发队列，`Drain` 负责投递和重试。原生端的最近历史由 `HistoryCache` 按账号保存，和待发队列分开管理。
 
+## 头像裁切
+
+[AvatarCrop](../src/DuChat.Client/Features/AvatarCrop) 供个人资料、创建和管理群组及频道共用。参考 [Telegram Desktop 的选图流程](https://github.com/telegramdesktop/tdesktop/blob/dev/Telegram/SourceFiles/editor/photo_editor_layer_widget.cpp)，初始选区取短边居中的正方形。圆形蒙版只作显示预览，图片保留四角。桌面端支持拖动、四角调整、滚轮、方向键、Enter 确认和 Esc 取消。Android 和窄屏可在固定圆框下移动图片、双指缩放。各端均可旋转、水平翻转或重置。
+
+- 原图上限 32 MiB，支持 PNG、JPEG、WebP，最长边 16384 像素，原图最多 6400 万像素。按解码器能力降采样，解码后最多 3200 万像素。不能在解码时降采样的超大 PNG 可能需要先手动缩小。
+- SkiaSharp 处理 EXIF 方向，最多将长边 1440 像素的预览交给本地编辑页。返回的是变换参数与选区坐标。客户端校验边界后从解码图生成最大 800 × 800 的正方形，保留小图尺寸，含透明通道时使用 PNG，否则使用 JPEG。超出 1 MiB 时缩小重编码。
+- 取消或切换账号不提交原图。创建群组、频道时裁切结果随表单提交，现有头像在确认后上传。服务端限制、贴纸和普通附件上限不变。运行 `python tests/avatar_ui.py` 验证大图、取消、触摸操作、频道创建和个人头像。
+
 ## 统一媒体查看器
 
 [Features/MediaViewer](../src/DuChat.Client/Features/MediaViewer) 在 Windows、Android 和浏览器中复用同一套布局、手势和播放逻辑。聊天气泡按当前加载的消息顺序浏览图片、GIF 和视频。分类搜索和共享媒体只切换本页匹配项，头像单独查看。使用房间 ID 与消息序号定位条目，后台刷新替换 JSON 对象后仍能打开原消息。

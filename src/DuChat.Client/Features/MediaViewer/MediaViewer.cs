@@ -63,6 +63,8 @@ public sealed partial class MainPage
     {
         if (media is not { } old) return;
         media = null;
+        cropChoice?.TrySetResult(null);
+        cropChoice = null;
         ++mediaVersion;
         mediaLoad?.Cancel();
         mediaLoad = null;
@@ -74,6 +76,11 @@ public sealed partial class MainPage
     private void ViewerKey(KeyRoutedEventArgs e)
     {
         if (media is not { } surface) return;
+        if (cropChoice != null)
+        {
+            if (e.Key == VirtualKey.Escape) { e.Handled = true; CloseViewer(); }
+            return;
+        }
         string command = e.Key switch
         {
             VirtualKey.Escape => "close", VirtualKey.Left => "prev", VirtualKey.Right => "next",

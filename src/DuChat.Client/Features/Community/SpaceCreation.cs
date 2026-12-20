@@ -101,12 +101,7 @@ public sealed partial class MainPage
             clear.Visibility = picture == null ? Visibility.Collapsed : Visibility.Visible;
             var pick = Tap(placeholder, async () =>
             {
-                if (await Pick(true) is not { } file || sheetScroll != page || source != api) return;
-                using var encoded = SkiaSharp.SKData.CreateCopy(file.Data);
-                using var codec = SkiaSharp.SKCodec.Create(encoded);
-                if (codec == null || (long)codec.Info.Width * codec.Info.Height > 32000000 ||
-                    codec.EncodedFormat is not (SkiaSharp.SKEncodedImageFormat.Png or SkiaSharp.SKEncodedImageFormat.Jpeg or SkiaSharp.SKEncodedImageFormat.Webp))
-                    throw new InvalidDataException(T("InvalidAvatar"));
+                if (await PickAvatar() is not { } file || sheetScroll != page || source != api) return;
                 await DisplayPhoto(file.Data);
                 picture = file.Data;
                 clear.Visibility = Visibility.Visible;

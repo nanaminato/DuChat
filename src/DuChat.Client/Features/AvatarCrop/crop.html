@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<style>/*STYLE*/</style></head><body>
+<img id="backdrop" alt="">
+<main id="stage" tabindex="0">
+ <div id="plane"><img id="photo" alt="" draggable="false"></div>
+ <div id="frame"><div id="circle"></div><i></i><i></i><i></i><i></i></div>
+ <div id="busy"></div>
+</main>
+<footer>
+ <div id="scale"><input id="zoom" type="range" min="0" max="1000" value="0"><output id="ratio">1×</output></div>
+ <nav>
+  <button id="cancel"></button>
+  <button id="mirror"><svg viewBox="0 0 24 24"><path d="M12 2v2m0 3v2m0 3v2m0 3v2m0 2v1M8 4H5Q3 4 3 6v12q0 2 2 2h3M16 4h3q2 0 2 2v12q0 2-2 2h-3"/></svg></button>
+  <button id="rotate"><svg viewBox="0 0 24 24"><path d="M15 7h5V2m0 5A10 10 0 1 0 12 22M16 10l6 6-6 6-6-6Z"/></svg></button>
+  <button id="reset"><svg viewBox="0 0 24 24"><path d="M3 4v6h6m-6 0a9 9 0 1 1 1 7"/></svg></button>
+  <button id="apply" disabled></button>
+ </nav>
+</footer>
+<script>const config = /*CONFIG*/;
+/*SCRIPT*/</script></body></html>

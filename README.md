@@ -35,7 +35,7 @@ DuChat 是可自托管的即时通讯应用。[共享客户端](src/DuChat.Clien
 
 桌面端从主菜单单独选择「新建群组」或「新建频道」。窄屏可点列表右下角的铅笔选择联系人、建群、添加联系人或创建频道。建群时先设置群名，再勾选联系人。手输完整账号后点「＋」或回车，支持用逗号分隔多个账号，最多可邀请 30 人。点已选账号可移除，返回改名保留已选成员。只有最后点「创建」才会写入服务器。
 
-群组和频道创建时可选用不超过 1 MiB 的 PNG、JPEG 或 WebP 头像。频道可以填写最多 255 个字符的简介。搜索栏下的「频道」分为已加入和可浏览的频道。未订阅时可预览公开的频道名称、简介和头像，点「订阅」才会加入。群头像仅群成员可查看。头像和简介需同时更新客户端和服务端。
+个人资料、群组和频道支持[本地裁切头像](docs/uno-design.md#头像裁切)。可选择最大 32 MiB 的 PNG、JPEG 或 WebP 原图，圆形预览确认后仅上传不超过 1 MiB 的正方形图片。频道可以填写最多 255 个字符的简介。搜索栏下的「频道」分为已加入和可浏览的频道。未订阅时可预览公开的频道名称、简介和头像，点「订阅」才会加入。群头像仅群成员可查看。头像和简介需同时更新客户端和服务端。
 
 参见[标准模式与 Telegram Desktop 的差异评估](docs/telegram-parity.md)，其中记录了对照依据、取舍和验证范围。
 
@@ -171,6 +171,7 @@ npm install --prefix data/ui-tests playwright --no-audit --no-fund
 $env:NODE_PATH = (Resolve-Path data/ui-tests/node_modules).Path
 python tests/web_ui.py
 python tests/viewer_ui.py
+python tests/avatar_ui.py
 python tests/live_ui.py
 ```
 

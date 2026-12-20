@@ -10,13 +10,15 @@ namespace DuChat.Client;
 internal sealed partial class MediaSurface
 {
     private readonly JsonObject preferences;
-#if __ANDROID__
+    private readonly bool crop;
+#if !__WASM__
     private readonly Grid host;
 #endif
-    internal MediaSurface(Grid host, JsonObject preferences)
+    internal MediaSurface(Grid host, JsonObject preferences, bool crop = false)
     {
         this.preferences = preferences;
-#if __ANDROID__
+        this.crop = crop;
+#if !__WASM__
         this.host = host;
 #endif
     }
@@ -43,15 +45,18 @@ internal sealed partial class MediaSurface
     private string Document()
     {
         var words = Obj();
-        foreach (var key in new[] { "Close", "Download", "GoMessage", "Forward", "ZoomIn", "ZoomOut", "ResetZoom",
+        foreach (var key in crop
+            ? new[] { "Cancel", "SetAvatar", "MirrorAvatar", "MediaRotate", "ResetZoom", "AvatarZoom", "CropAvatar" }
+            : new[] { "Close", "Download", "GoMessage", "Forward", "ZoomIn", "ZoomOut", "ResetZoom",
             "Retry", "MediaPrevious", "MediaNext", "MediaFull", "MediaRestore", "MediaPlay", "MediaPause",
             "MediaMute", "MediaVolume", "MediaSpeed", "MediaPosition", "MediaOpenError", "MediaRotate" })
             words[key] = T(key);
         var config = Obj(("language", Locale), ("words", words), ("fullscreen", full),
             ("reduce", preferences.Flag("reduceMotion") || preferences.Flag("powerSave")),
             ("platform", OperatingSystem.IsBrowser() ? "web" : OperatingSystem.IsAndroid() ? "android" : "desktop"));
-        return Resource("viewer.html").Replace("/*STYLE*/", Resource("viewer.css"))
-            .Replace("/*SCRIPT*/", Resource("viewer.js")).Replace("/*CONFIG*/", config.ToJsonString());
+        string page = crop ? "crop" : "viewer";
+        return Resource(page + ".html").Replace("/*STYLE*/", Resource(page + ".css"))
+            .Replace("/*SCRIPT*/", Resource(page + ".js")).Replace("/*CONFIG*/", config.ToJsonString());
     }
 
     public async Task Open()
@@ -68,10 +73,25 @@ internal sealed partial class MediaSurface
                 JsonNode.Parse(json) is JsonValue value && value.TryGetValue<string>(out var command))
                 view.DispatcherQueue.TryEnqueue(() => Handle(command));
         };
-#if __ANDROID__
-        host.Visibility = Visibility.Visible;
-        host.Children.Add(view);
-#else
+#if !__ANDROID__
+        if (!crop) OpenWindow(view);
+        else
+#endif
+        {
+            host.Visibility = Visibility.Visible;
+            host.Children.Add(view);
+        }
+        await view.EnsureCoreWebView2Async();
+        if (closed) return;
+        view.NavigateToString(Document());
+        view.Focus(FocusState.Programmatic);
+#endif
+        await initialized.Task.WaitAsync(TimeSpan.FromSeconds(12));
+    }
+
+#if !__ANDROID__ && !__WASM__
+    private void OpenWindow(Microsoft.UI.Xaml.Controls.WebView2 view)
+    {
         window = new Window { Title = "DuChat · " + T("MediaViewer") };
         var root = new Grid { Background = Palette.Paint("000000") };
         root.Children.Add(view);
@@ -89,14 +109,8 @@ internal sealed partial class MediaSurface
         PlaceWindow();
         window.Activate();
         if (!preferences.Flag("mediaWindowed")) ToggleFullScreen();
-#endif
-        await view.EnsureCoreWebView2Async();
-        if (closed) return;
-        view.NavigateToString(Document());
-        view.Focus(FocusState.Programmatic);
-#endif
-        await initialized.Task.WaitAsync(TimeSpan.FromSeconds(12));
     }
+#endif
 
     private void Handle(string command)
     {
@@ -181,10 +195,12 @@ internal sealed partial class MediaSurface
         var view = browser;
         browser = null;
         if (view != null && ready) view.NavigateToString("<body style=\"background:black\"></body>");
-#if __ANDROID__
-        host.Children.Clear();
-        host.Visibility = Visibility.Collapsed;
-#else
+        if (view != null && host.Children.Contains(view))
+        {
+            host.Children.Remove(view);
+            host.Visibility = Visibility.Collapsed;
+        }
+#if !__ANDROID__
         RememberWindow();
         window?.Close();
         window = null;

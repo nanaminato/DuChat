@@ -34,7 +34,7 @@ public sealed partial class MainPage
         HelpText(box, T("StickerHint"));
         box.Children.Add(Primary(T("ChooseFile"), async () =>
         {
-            if (await Pick(true) is not { } item || owner != scope || page != sheetScroll) return;
+            if (await Pick(FilePurpose.Sticker) is not { } item || owner != scope || page != sheetScroll) return;
             using var bytes = SkiaSharp.SKData.CreateCopy(item.Data);
             using var codec = SkiaSharp.SKCodec.Create(bytes);
             if (codec == null || (long)codec.Info.Width * codec.Info.Height > 4194304)

@@ -6,18 +6,25 @@ namespace DuChat.Client;
 
 public sealed partial class MainPage
 {
-    private static async Task<(string Name, byte[] Data)?> Pick(bool avatar = false)
+    private enum FilePurpose { Attachment, Sticker, Avatar }
+
+    private static async Task<(string Name, byte[] Data)?> Pick(FilePurpose purpose = FilePurpose.Attachment)
     {
-        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-        picker.FileTypeFilter.Add("*");
+        var picker = new FileOpenPicker { SuggestedStartLocation = purpose == FilePurpose.Avatar
+            ? PickerLocationId.PicturesLibrary : PickerLocationId.DocumentsLibrary };
+        if (purpose == FilePurpose.Avatar)
+        {
+            foreach (var extension in new[] { ".jpg", ".jpeg", ".png", ".webp" }) picker.FileTypeFilter.Add(extension);
+        }
+        else picker.FileTypeFilter.Add("*");
         var file = await picker.PickSingleFileAsync();
-        return file == null ? null : await ReadAttachment(file, avatar);
+        return file == null ? null : await ReadAttachment(file, purpose);
     }
 
-    private static async Task<(string Name, byte[] Data)> ReadAttachment(StorageFile file, bool avatar)
+    private static async Task<(string Name, byte[] Data)> ReadAttachment(StorageFile file, FilePurpose purpose = FilePurpose.Attachment)
     {
         var properties = await file.GetBasicPropertiesAsync();
-        ulong max = avatar ? 1048576UL : 5242880UL;
+        ulong max = purpose switch { FilePurpose.Avatar => 32UL, FilePurpose.Sticker => 1UL, _ => 5UL } * 1048576UL;
         if (properties.Size == 0 || properties.Size > max)
             throw new InvalidDataException(T("ChooseANonemptyFileUpTo") + max / 1048576 + " MiB");
         using var stream = await file.OpenStreamForReadAsync();
@@ -78,7 +85,7 @@ public sealed partial class MainPage
         if (!AcceptAttachment || !data.Contains(StandardDataFormats.StorageItems)) return;
         var items = await data.GetStorageItemsAsync();
         if (items.Count != 1 || items[0] is not StorageFile file) { Toast(T("FileSize")); return; }
-        var chosenFile = await ReadAttachment(file, false);
+        var chosenFile = await ReadAttachment(file);
         if (api != origin || target != DraftKey || !AcceptAttachment) return;
         attachment = chosenFile;
         Composer();

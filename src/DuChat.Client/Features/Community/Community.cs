@@ -124,14 +124,9 @@ public sealed partial class MainPage
         box.Children.Add(Option("\uE91B", T("UploadAvatar"), async () =>
         {
             var page = sheetScroll;
-            if (await Pick(true) is not { } file || page != sheetScroll) return;
-            using var encoded = SkiaSharp.SKData.CreateCopy(file.Data);
-            using var codec = SkiaSharp.SKCodec.Create(encoded);
-            if (codec == null || (long)codec.Info.Width * codec.Info.Height > 32000000 ||
-                codec.EncodedFormat is not (SkiaSharp.SKEncodedImageFormat.Png or SkiaSharp.SKEncodedImageFormat.Jpeg or SkiaSharp.SKEncodedImageFormat.Webp))
-                throw new InvalidDataException(T("InvalidAvatar"));
+            if (await PickAvatar() is not { } file || page != sheetScroll) return;
             await Save(file.Data);
-        }, "PNG / JPEG / WebP · 1 MiB"));
+        }, T("AvatarHint")));
         if (room.Str("avatarVersion") != "")
             box.Children.Add(Option("\uE74D", T("ClearAvatar"), () => Ask(T("ClearAvatar") + "?", () => Save(null)), danger: true));
         return Task.CompletedTask;

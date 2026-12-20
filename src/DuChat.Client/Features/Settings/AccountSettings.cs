@@ -67,12 +67,13 @@ public sealed partial class MainPage
 
     private Task Profile() => EditProfile(Settings);
 
-    private Task EditProfile(Func<Task> back)
+    private Task EditProfile(Func<Task> back, string? draftName = null, string? draftBio = null, string? draftLogin = null)
     {
         var p = settings["profile"];
         var box = SettingsPage(T("MyAccount"), back);
-        var name = Input(T("DisplayName"), p.Str("displayName"), 60);
-        var bio = Input(T("Bio"), p.Str("bio"), 240);
+        var name = Input(T("DisplayName"), draftName ?? p.Str("displayName"), 60);
+        var account = Input(T("Username"), draftLogin ?? user, 32);
+        var bio = Input(T("Bio"), draftBio ?? p.Str("bio"), 240);
         bio.TextWrapping = TextWrapping.Wrap;
         var hero = Row(1, AccountAvatar(68), Stack(3, Label(AccountName, 17, Ink, true), Label("@" + user, 14, Link)),
             Icon("\uED14", T("ProfileQR"), () => HandleCode(user, () => EditProfile(back)), Link));
@@ -82,11 +83,14 @@ public sealed partial class MainPage
         box.Children.Add(Divider(7));
         box.Children.Add(Option("\uEB9F", T("UploadAvatar"), async () =>
         {
-            if (await Pick(true) is not { } file) return;
-            await api.Upload(file.Name, file.Data);
+            var source = api;
+            var page = sheetScroll;
+            if (await PickAvatar() is not { } file) return;
+            await source.Upload(file.Name, file.Data);
+            if (source != api || !signedIn) return;
             await Refresh(true);
-            await EditProfile(back);
-        }, "JPEG / PNG / WebP · 1 MiB"));
+            if (source == api && signedIn && page == sheetScroll) await EditProfile(back, name.Text, bio.Text, account.Text);
+        }, T("AvatarHint")));
         if (p.Str("avatarVersion") != "") box.Children.Add(Option("\uE74D", T("ClearAvatar"), () => Change("settings/avatar/remove", Obj())));
         box.Children.Add(Divider(7));
         GroupLabel(box, T("EditProfile"));
@@ -100,7 +104,6 @@ public sealed partial class MainPage
         }));
         box.Children.Add(Divider(7));
         GroupLabel(box, T("LoginName"));
-        var account = Input(T("Username"), user, 32);
         FormField(box, account);
         box.Children.Add(Option("\uE70F", T("ChangeUsername"),
             () => Ask(T("ChangeUsernameTo") + account.Text + "?", () => Change("settings/username", Obj(("username", account.Text.Trim()))))));
