@@ -10,7 +10,7 @@ internal static partial class VoiceCapture
     [JSImport("voicePlay", "duchat")] private static partial Task PlayWave(string data);
     [JSImport("voiceStop", "duchat")] private static partial void Stop();
 
-    public static async Task<byte[]> Record(CancellationToken stop, Action started)
+    public static async Task<byte[]> Record(CancellationToken stop, Action started, string device)
     {
         using (stop.Register(Cancel)) await Start();
         stop.ThrowIfCancellationRequested();
@@ -22,7 +22,7 @@ internal static partial class VoiceCapture
         return Convert.FromBase64String(await Finish());
     }
 
-    public static async Task Play(byte[] data, CancellationToken stop)
+    public static async Task Play(byte[] data, CancellationToken stop, string device)
     {
         if (!VoiceClip.Valid(data)) throw new InvalidDataException();
         using var registration = stop.Register(Stop);

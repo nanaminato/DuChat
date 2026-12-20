@@ -3,41 +3,6 @@ namespace DuChat.Client;
 public sealed partial class MainPage
 {
     private static string Display(JsonObject f) => (f.Str("displayName") + "  @" + f.Str("username")).Trim();
-    private async Task Contacts()
-    {
-        var box = Show(T("Contacts"));
-        var name = Input(T("ContactUsername"), "", 32);
-        box.Children.Add(Row(0, name, Icon("\uE8FA", T("SendRequest"), async () =>
-        {
-            await api.Call("friends", Obj(("username", name.Text.Trim())));
-            await Contacts();
-        }, Link)));
-        var source = api;
-        var next = await source.Call("friends");
-        if (source != api) return;
-        friends = next;
-        foreach (string state in new[] { "incoming", "outgoing", "friend" })
-        {
-            var items = next.Rows().Where(f => f.Str("state") == state).ToList();
-            if (items.Count == 0) continue;
-            box.Children.Add(Head(state switch { "incoming" => T("Requests"), "outgoing" => T("AwaitingApproval"), _ => T("MyContacts") }));
-            foreach (var item in items)
-            {
-                if (state != "incoming") box.Children.Add(Option("\uE77B", Display(item), () => Direct(item.Str("username"))));
-                else
-                {
-                    async Task Respond(bool accept)
-                    {
-                        await api.Call($"friends/{item.Id()}/respond", Obj(("accepted", accept)));
-                        await Contacts();
-                    }
-                    box.Children.Add(Row(0, Label(Display(item)), Icon("\uE73E", T("Accept"), () => Respond(true), Link),
-                        Icon("\uE711", T("Decline"), () => Respond(false), Danger)));
-                }
-            }
-        }
-    }
-
     private async Task Details(JsonObject room)
     {
         var id = room.Id();

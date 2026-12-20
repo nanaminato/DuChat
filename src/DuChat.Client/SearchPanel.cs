@@ -15,14 +15,16 @@ public sealed partial class MainPage
         ("voice", "VoiceNote"), ("group", "Group"), ("channel", "Channels")
     ];
 
-    private void BindSearch(TextBox owner, Button add, Button cancel)
+    private void BindSearch(TextBox owner, Button cancel)
     {
+        // The focused TextBox already has a clear button when it contains text.
+        void UpdateCancel() => cancel.Visibility = globalSearch &&
+            (owner.Text.Length == 0 || owner.FocusState == FocusState.Unfocused) ? Visibility.Visible : Visibility.Collapsed;
         void Activate()
         {
             if (search != owner || !signedIn || searchRoom != "") return;
             globalSearch = true;
-            add.Visibility = Visibility.Collapsed;
-            cancel.Visibility = Visibility.Visible;
+            UpdateCancel();
             DrawList();
         }
         owner.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) =>
@@ -32,11 +34,14 @@ public sealed partial class MainPage
         owner.GotFocus += (_, _) =>
         {
             if (owner.FocusState == FocusState.Keyboard && !globalSearch) Activate();
+            UpdateCancel();
         };
+        owner.LostFocus += (_, _) => UpdateCancel();
         owner.TextChanged += (_, _) =>
         {
             if (owner != search || !signedIn) return;
             filter = owner.Text.Trim();
+            UpdateCancel();
             if (searchRoom == "" && filter != "" && !globalSearch) Activate();
             else DrawList();
         };
@@ -148,6 +153,12 @@ public sealed partial class MainPage
             foreach (var room in Chats.Where(r => (category == "" || r.Str("type") == category) &&
                 (Title(r) + " @" + r.Str("avatarName")).Contains(filter, StringComparison.OrdinalIgnoreCase)))
                 SearchEntry(room, false);
+            if (category == "")
+            {
+                var known = Chats.Where(r => r.Str("type") == "direct").Select(r => r.Str("avatarName")).ToHashSet();
+                foreach (var person in MatchingContacts(filter).Where(p => p.Str("state") == "friend" && !known.Contains(p.Str("username"))))
+                    list.Children.Add(PersonRow(person));
+            }
             if (category != "")
             {
                 if (list.Children.Count == 0) list.Children.Add(Head(T("NoMatches")));

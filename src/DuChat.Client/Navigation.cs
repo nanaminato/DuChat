@@ -45,6 +45,7 @@ public sealed partial class MainPage
     private void ResetNavigation()
     {
         HidePhotos();
+        App.Host.Title = "DuChat";
         RailGrip.Visibility = Visibility.Collapsed;
         StopTyping();
         typists.Clear();
@@ -91,6 +92,9 @@ public sealed partial class MainPage
         ResetPopup();
         drawer = renderingAppearance = choosingLanguage = false;
         sheetBack = null;
+        settingsHome = null;
+        settingsSheet = false;
+        Sheet.Height = double.NaN;
         popupPoint = point;
         Sheet.Children.Clear();
         Sheet.HorizontalAlignment = HorizontalAlignment.Left;

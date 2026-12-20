@@ -75,7 +75,7 @@ async function test(browser) {
     // A pinned saved room must remain accessible from the drawer only.
     await choose(26, 26);
     const savedHistory = response(api + 'rooms/' + process.env.TEST_SAVED + '/messages');
-    await choose(110, 417);
+    await choose(110, 377);
     assert.equal((await (await savedHistory).json())[0].text, 'private note');
     const read = response(api + 'rooms/' + room + '/read', 'POST');
     await page.mouse.click(130, 83);

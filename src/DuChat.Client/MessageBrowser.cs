@@ -12,8 +12,20 @@ public sealed partial class MainPage
         host.Children.Add(results);
         if (debounce) await Task.Delay(270);
         if (host != list || version != searchRevision || !signedIn) return;
-        if (category == "") results.Children.Add(Head(T("SearchMessages")));
+        StackPanel? people = null;
+        Task lookup = Task.CompletedTask;
+        if (globalSearch && category == "" && searchRoom == "" && term != "")
+        {
+            people = Stack(0);
+            results.Children.Add(people);
+            lookup = Run(() => LookupPerson(people, term, () => host == list && version == searchRevision && signedIn, true));
+        }
         await Results(results, searchRoom, term, offset, n => InlineResults(host, term, n), category, day: searchDay);
+        await lookup;
+        // Other children are local matches, message hits or an offline notice.
+        if (host == list && version == searchRevision && people?.Children.Count == 0 &&
+            host.Children.Count == 1 && results.Children.Count == 1)
+            results.Children.Add(Head(T("NoResults")));
     }
 
     private string searchRoom = "";
@@ -140,6 +152,7 @@ public sealed partial class MainPage
             hits = new JsonArray(rows.Select(m => m.DeepClone()).ToArray());
         }
         if (source != api || !signedIn) return;
+        if (panel == inlineHits && kind == "" && hits.Rows().Any()) panel.Children.Add(Head(T("SearchMessages")));
         if (offset > 0) panel.Children.Add(MenuItem("\uE70E", T("Previous"), () => page(offset - 50)));
         if (kind == "media")
         {
@@ -169,7 +182,7 @@ public sealed partial class MainPage
             }
             panel.Children.Add(Tap(row, () => OpenResult(chat.Id(), hit.Seq()), 12, 9, radius: 0));
         }
-        if (!hits.Rows().Any()) panel.Children.Add(Head(T("NoMatches")));
+        if (!hits.Rows().Any() && !(panel == inlineHits && globalSearch && kind == "")) panel.Children.Add(Head(T("NoMatches")));
         if (hits.Rows().Count() == 50) panel.Children.Add(MenuItem("\uE70D", T("NextPage"), () => page(offset + 50)));
     }
 

@@ -66,7 +66,7 @@ async function run(browser) {
     await click(26, 26);
     const savedPath = api + 'rooms/' + process.env.TEST_SAVED + '/messages';
     const saved = wait(r => r.url() === savedPath);
-    await click(109, 417);
+    await click(109, 377);
     await saved;
     let uploads = 0;
     page.on('request', r => { if (r.url() === api + 'attachments') uploads++; });

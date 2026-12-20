@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.SignalR;
 using MySqlConnector;
 
 sealed record FriendEntry(string Id, string Username, string DisplayName, string State);
+sealed record Person(string Username, string DisplayName);
 sealed record FriendRequest(string Username);
 sealed record FriendDecision(bool Accepted);
 sealed record GroupMemberChange(string Username, string Operation);
@@ -38,6 +39,22 @@ sealed partial class ChatStore
               DROP FOREIGN KEY {quoted}
             """);
         await alter.ExecuteNonQueryAsync();
+    }
+
+    // Only resolve a current handle. Login aliases and account lists are private.
+    public async Task<Person[]> FindPerson(string user, string name)
+    {
+        await using var db = await Open();
+        await using var cmd = Command(db, null, """
+            SELECT a.name,COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(s.value,'$.displayName')),''),a.name)
+            FROM chat_accounts a
+            LEFT JOIN chat_user_settings s ON s.user_id=a.id AND s.section='profile'
+            WHERE a.name=@name AND a.id<>@user AND NOT EXISTS (
+              SELECT 1 FROM chat_blocks b WHERE (b.blocker_id=@user AND b.target_id=a.id)
+                   OR (b.blocker_id=a.id AND b.target_id=@user))
+            """, ("name", name), ("user", user));
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? [new(reader.GetString(0), reader.GetString(1))] : [];
     }
 
     public async Task<FriendEntry[]> Friends(string user)
@@ -213,6 +230,8 @@ static class ChatSocialEndpoints
 {
     public static void Map(RouteGroupBuilder api, ChatStore store)
     {
+        api.MapGet("/people", (string q, ClaimsPrincipal user) =>
+            Username(q.Trim().TrimStart('@')) is { } name ? store.FindPerson(Id(user), name) : Task.FromResult(Array.Empty<Person>()));
         api.MapGet("/friends", (ClaimsPrincipal user) => store.Friends(Id(user)));
         api.MapPost("/friends", async (FriendRequest input, ClaimsPrincipal user, IHubContext<ChatHub> hub) =>
         {

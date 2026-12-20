@@ -68,7 +68,7 @@ public sealed partial class MainPage
                 elapsed.Start();
                 timer.Start();
                 stop.IsEnabled = true;
-            });
+            }, prefs.Str("micDevice"));
             if (recording != session || api != sender || target != DraftKey) return;
             if (pcm.Length < VoiceClip.Rate / 2) throw new InvalidDataException(T("VoiceTooShort"));
             var data = VoiceClip.Pack(pcm);
@@ -186,7 +186,7 @@ public sealed partial class MainPage
                 text.Text = Duration(elapsed);
             };
             timer.Start();
-            await VoiceCapture.Play(bytes, token.Token);
+            await VoiceCapture.Play(PlaybackSamples(bytes), token.Token, prefs.Str("speakerDevice"));
         }
         catch (Exception) { if (!token.IsCancellationRequested) Toast(T("PlaybackError")); }
         finally

@@ -182,7 +182,7 @@ public sealed partial class MainPage
         var down = Icon("\uE70D", T("LatestMessages"), () =>
         {
             if (jump > 0) return Open(selected, latest: true);
-            viewport.ChangeView(null, viewport.ScrollableHeight, null);
+            viewport.ChangeView(null, viewport.ScrollableHeight, null, prefs.Flag("instantScroll") || prefs.Flag("powerSave"));
             return Task.CompletedTask;
         }, Link, Paper, 42);
         down.HorizontalAlignment = HorizontalAlignment.Right;
@@ -476,7 +476,8 @@ public sealed partial class MainPage
                 picture.Width = Math.Clamp(ChatWidth * (Wide ? .46 : .60), 116, 318);
                 picture.Height = picture.Width * .65;
                 preview.Children.Add(picture);
-                picture.Loaded += (_, _) => _ = Picture(picture, MessagePath(msg) + "/attachment");
+                if (AutoPhoto(room)) picture.Loaded += (_, _) => _ = Picture(picture, MessagePath(msg) + "/attachment");
+                else picture.Child = Glyph("\uE896", Link, 28);
             }
             else preview.Children.Add(FileCard(file.Str("name"), file.Num("size")));
             box.Children.Add(Tap(preview, () => IsPhoto(msg) ? ViewPhotos(messages, msg) : Download(msg), 0, 1));

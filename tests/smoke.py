@@ -83,6 +83,7 @@ def run(directory):
     with server(directory, invite) as url:
         alice, bob, carol = [client(url) for _ in range(3)]
         alice("/rooms", status=401)
+        alice("/people?q=bob", status=401)
         compressed = Request(url + "/duchat.js", headers={"Accept-Encoding": "br"})
         with build_opener(ProxyHandler({})).open(compressed) as response:
             assert response.headers["Content-Encoding"] == "br"
@@ -94,6 +95,14 @@ def run(directory):
             assert user("/me")["id"] and user("/me")["name"] == name
         # A changed session cookie must never send a queued message as another user.
         alice("/saved", {}, 401, account=bob("/me")["id"])
+        assert alice("/me")["peopleSearch"]
+        assert alice("/people?q=%40BoB") == [dict(username="bob", displayName="bob")]
+        assert not alice("/people?q=alice") and not alice("/people?q=car") and not alice("/people?q=%25")
+        assert not alice("/rooms") and not bob("/rooms")
+        carol("/settings/blocks", dict(username="alice", blocked=True), 204)
+        assert not alice("/people?q=carol") and not carol("/people?q=alice")
+        carol("/settings/blocks", dict(username="alice", blocked=False), 204)
+        assert alice("/people?q=carol")
         alice("/friends", dict(username="bob"))
         peer = bob("/friends")[0]
         assert peer["state"] == "incoming"

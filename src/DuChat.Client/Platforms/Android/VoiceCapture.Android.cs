@@ -5,7 +5,7 @@ namespace DuChat.Client;
 
 internal static class VoiceCapture
 {
-    public static async Task<byte[]> Record(CancellationToken stop, Action started)
+    public static async Task<byte[]> Record(CancellationToken stop, Action started, string device)
     {
         if (Droid.MainActivity.Foreground is not { } activity || !await activity.Microphone())
             throw new UnauthorizedAccessException();
@@ -34,7 +34,7 @@ internal static class VoiceCapture
         finally { mic.Stop(); mic.Release(); }
     }
 
-    public static async Task Play(byte[] data, CancellationToken stop)
+    public static async Task Play(byte[] data, CancellationToken stop, string device)
     {
         if (!VoiceClip.Valid(data)) throw new InvalidDataException();
         int size = data.Length - VoiceClip.Header;

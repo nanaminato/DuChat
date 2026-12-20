@@ -20,8 +20,9 @@
      <Grid x:Name="Inspector" Grid.Column="2" Width="308" Visibility="Collapsed" BorderThickness="1,0,0,0"/>
    </Grid>
    <Grid x:Name="Access" Visibility="Collapsed"/>
-   <Grid x:Name="Overlay" Visibility="Collapsed">
-     <Button x:Name="Scrim" Background="#500D2033" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" CornerRadius="0" BorderThickness="0"/>
+   <Grid x:Name="Overlay" Visibility="Collapsed" TabFocusNavigation="Cycle">
+     <!-- A passive hit surface keeps the dimming color stable on hover and press. -->
+     <Border x:Name="Scrim" Background="#500D2033"/>
      <Grid x:Name="Sheet" MaxWidth="440" HorizontalAlignment="Right"/>
    </Grid>
    <Grid x:Name="Viewer" Background="#F5111419" Visibility="Collapsed"/>

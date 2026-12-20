@@ -66,6 +66,19 @@ def main():
         subprocess.run(["node", str(ROOT / "tests/dialog_tools.cjs")], check=True, cwd=ROOT,
                        env=dict(os.environ, TEST_URL=url, TEST_PASSWORD=password, TEST_ROOM=dialog, TEST_SAVED=dest))
         assert next(r for r in preview("/rooms") if r["id"] == dialog)["read"] == 4
+        subprocess.run(["node", str(ROOT / "tests/settings_ui.cjs")], check=True, cwd=ROOT,
+                       env=dict(os.environ, TEST_URL=url, TEST_PASSWORD=password))
+        visitor = client(url)
+        visitor("/register", dict(name="visitor", password=password, invite=invite), 204)
+        visitor("/login", dict(name="visitor", password=password))
+        visitor("/friends", dict(username="sender"))
+        sender("/friends/" + sender("/friends")[0]["id"] + "/respond", dict(accepted=True))
+        subprocess.run(["node", str(ROOT / "tests/contact_ui.cjs")], check=True, cwd=ROOT,
+                       env=dict(os.environ, TEST_URL=url, TEST_PASSWORD=password))
+        direct = [r for r in visitor("/rooms") if r["type"] == "direct"]
+        assert sorted((r["avatarName"], r["latest"]) for r in direct) == [("receiver", 1), ("sender", 0)]
+        print("PASS global username lookup, first direct message, mobile contacts and group selection")
+        print("PASS stable drawer and settings overlays, notifications, media preferences and narrow settings")
         print("PASS first unread page, global and mobile scoped media, photo navigation, file drop and explicit send")
         print("PASS context reactions, ordered multi-forward, saved sources, resizable sidebar")
         print("PASS hidden saved room, menu access, mobile back, Uno login, read receipt, typing start/stop, realtime, lost response and idempotent retry")

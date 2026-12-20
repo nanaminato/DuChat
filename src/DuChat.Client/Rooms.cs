@@ -6,7 +6,9 @@ public sealed partial class MainPage
     private StackPanel list = null!, tabs = null!;
     private TextBox search = null!;
     private bool archive;
-    private IEnumerable<JsonObject> Chats => rooms.Rows().Where(r => r.Str("type") != "saved");
+    private Button? composeMessage;
+    private IEnumerable<JsonObject> Chats => rooms.Rows().Where(r => r.Str("type") != "saved" &&
+        (r.Str("type") != "direct" || r.Num("latest") > 0 || !string.IsNullOrWhiteSpace(drafts.GetValueOrDefault(r.Id()))));
     private JsonObject? SavedRoom => rooms.Rows().FirstOrDefault(r => r.Str("type") == "saved");
 
     private Task OpenSaved() => SavedRoom is { } saved ? Open(saved.Id()) : Create("saved", Obj());
@@ -48,13 +50,11 @@ public sealed partial class MainPage
         search.Padding = new(14, 4, 3, 4);
         search.CornerRadius = new(21);
         bool scoped = searchRoom != "";
-        var add = scoped && chatActions ? Icon("\uE787", T("ByDate"), () => Calendar(searchDay ?? DateTime.Today), Link, size: Wide ? 34 : 41)
-            : Icon("\uE710", T("NewChat"), NewChat, Soft, size: Wide ? 34 : 41);
-        if (scoped && !chatActions) add.Visibility = Visibility.Collapsed;
+        var calendar = Icon("\uE787", T("ByDate"), () => Calendar(searchDay ?? DateTime.Today), Link, size: Wide ? 34 : 41);
+        calendar.Visibility = scoped && chatActions ? Visibility.Visible : Visibility.Collapsed;
         var cancel = Icon("\uE711", T("Cancel"), () => { EndSearch(); return Task.CompletedTask; }, Soft, size: Wide ? 34 : 41);
         cancel.Visibility = globalSearch ? Visibility.Visible : Visibility.Collapsed;
-        if (globalSearch) add.Visibility = Visibility.Collapsed;
-        var field = Box(Row(0, search, add, cancel), Field, 22);
+        var field = Box(Row(0, search, calendar, cancel), Field, 22);
         field.VerticalAlignment = VerticalAlignment.Center;
         var menu = scoped ? Icon("\uE72B", T("Back"), () => { EndSearch(); return Task.CompletedTask; })
             : Icon("\uE700", T("Menu"), Menu,
@@ -63,7 +63,7 @@ public sealed partial class MainPage
         top.ColumnSpacing = 6;
         top.Margin = new(6, 6, 11, 6);
         var owner = search;
-        BindSearch(owner, add, cancel);
+        BindSearch(owner, cancel);
         search.KeyDown += async (_, e) =>
         {
             if (e.Key == VirtualKey.Enter && category is not ("group" or "channel") && (filter != "" || searchDay != null || category != "")) { e.Handled = true; await Run(() => InlineResults(list, filter, 0)); }
@@ -82,7 +82,18 @@ public sealed partial class MainPage
         var header = Stack(0, top, Row(0, strip, searchCategories));
         if (ScopedChat is { } target) header.Children.Add(SearchScope(target));
         list = Stack(0);
-        Rail.Children.Add(Column(1, header, Scroll(list)));
+        var body = new Grid();
+        body.Children.Add(Scroll(list));
+        composeMessage = null;
+        if (!Wide)
+        {
+            composeMessage = Icon("\uE70F", T("NewMessage"), () => ContactPicker(true), "FFFFFF", Accent, 56);
+            composeMessage.HorizontalAlignment = HorizontalAlignment.Right;
+            composeMessage.VerticalAlignment = VerticalAlignment.Bottom;
+            composeMessage.Margin = new(0, 0, 16, 16);
+            body.Children.Add(composeMessage);
+        }
+        Rail.Children.Add(Column(1, header, body));
         Status();
         DrawList();
     }
@@ -90,6 +101,12 @@ public sealed partial class MainPage
     private void DrawList()
     {
         if (!signedIn) return;
+        if (composeMessage != null)
+        {
+            bool show = !globalSearch && searchRoom == "" && !archive;
+            composeMessage.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            list.Margin = new(0, 0, 0, show ? 84 : 0);
+        }
         railActivity.Clear();
         tabs.Children.Clear();
         list.Children.Clear();
@@ -186,11 +203,16 @@ public sealed partial class MainPage
         }
         if (list.Children.Count == 0)
         {
-            var empty = Stack(12, Glyph("\uE8F2", Soft, 34), Label(T("NoChatsHere"), 16, Soft),
-                Primary(T("NewChat"), NewChat));
+            var empty = Label(T("NoChatsHere"), 14, Soft);
             empty.HorizontalAlignment = HorizontalAlignment.Center;
-            empty.Margin = new(0, 60, 0, 0);
+            empty.Margin = new(0, 54, 0, 12);
             list.Children.Add(empty);
+            if (!archive && folder == "")
+            {
+                var link = Tap(Label(T("Contacts"), 14, Link, true), Contacts, 16, 10);
+                link.HorizontalAlignment = HorizontalAlignment.Center;
+                list.Children.Add(link);
+            }
         }
     }
 
@@ -226,6 +248,8 @@ public sealed partial class MainPage
         ResetPopup();
         choosingLanguage = renderingAppearance = false;
         sheetBack = null;
+        settingsSheet = false;
+        settingsHome = null;
         drawer = true;
         Sheet.Children.Clear();
         Sheet.HorizontalAlignment = HorizontalAlignment.Left;
@@ -237,8 +261,7 @@ public sealed partial class MainPage
         avatar.Margin = new(0, 0, 0, 11);
         var profile = Stack(1, avatar, Label(AccountName, 14, Ink, true), Label("@" + user, 13, Link));
         var rows = Stack(0, Tap(profile, Profile, 23, 15, radius: 0), Divider(),
-            MenuItem("\uE77B", T("MyProfile"), Profile),
-            MenuItem("\uE70F", T("NewChat"), NewChat), Divider(),
+            MenuItem("\uE77B", T("MyProfile"), Profile), Divider(),
             MenuItem("\uE716", T("NewGroup"), () => NewSpace("group")),
             MenuItem("\uE789", T("NewChannel"), () => NewSpace("channel")),
             MenuItem("\uE8FA", T("Contacts"), Contacts, friends.Rows().Count(f => f.Str("state") == "incoming") is > 0 and var n ? n.ToString() : ""),
@@ -283,50 +306,63 @@ public sealed partial class MainPage
         BuildRail();
     }
 
-    private Task NewChat()
+    private Task Direct(string name)
     {
-        var box = Show(T("NewChat"));
-        var peer = Input(T("PeerUsername"), "", 32);
-        box.Children.Add(peer);
-        box.Children.Add(Primary(T("SendMessage"), () => Direct(peer.Text)));
-        box.Children.Add(Option("\uE716", T("NewGroup"), () => NewSpace("group")));
-        box.Children.Add(Option("\uE789", T("NewChannel"), () => NewSpace("channel")));
-        box.Children.Add(Option("\uE8FA", T("BrowseChannels"), Channels));
-        box.Children.Add(Head(T("ContactsShortcut")));
-        foreach (var f in friends.Rows().Where(f => f.Str("state") == "friend"))
-            box.Children.Add(Option("\uE77B", Display(f), () => Direct(f.Str("username"))));
-        return Task.CompletedTask;
+        var existing = rooms.Rows().FirstOrDefault(r => r.Str("type") == "direct" &&
+            r.Str("avatarName").Equals(name, StringComparison.OrdinalIgnoreCase));
+        return existing != null ? OpenResult(existing.Id()) : Create("rooms", Obj(("type", "direct"), ("members", Strings([name]))));
     }
-    private Task Direct(string name) => Create("rooms", Obj(("type", "direct"), ("members", Strings([name.Trim()]))));
+
     private async Task Create(string path, JsonObject data)
     {
-        var result = await api.Call(path, data);
+        var source = api;
+        var result = await source.Call(path, data);
+        if (source != api || !signedIn) return;
         await Close();
         globalSearch = false;
         category = "";
         folder = filter = "";
         archive = false;
         await Refresh();
+        if (source != api || !signedIn) return;
         BuildRail();
         await Open(result.Id());
     }
-    private Task NewSpace(string type, string parent = "")
+    private Task NewSpace(string type, string parent = "", Func<Task>? back = null)
     {
-        var box = Show(type switch { "channel" => T("CreateChannel"), "group" => T("CreateGroup"), _ => T("NewTopic") });
+        var box = Show(type switch { "channel" => T("CreateChannel"), "group" => T("CreateGroup"), _ => T("NewTopic") }, back: back);
         var title = Input(T("Title"));
         var members = Input(T("UsernamesSeparatedByCommas"), "", 2400);
         box.Children.Add(title);
+        string[] Members() => members.Text.Split([',', '，', ' ', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(name => name.TrimStart('@').ToLowerInvariant()).Distinct().ToArray();
         if (type == "group") box.Children.Add(members);
-        box.Children.Add(Primary(T("Create"), () =>
+        var create = Primary(T("Create"), () =>
         {
             var body = Obj(("title", title.Text.Trim()));
             if (type == "group")
             {
                 body["type"] = type;
-                body["members"] = Strings(members.Text.Split([',', '，', ' ', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+                body["members"] = Strings(Members());
             }
             return Create(type switch { "channel" => "channels", "group" => "rooms", _ => "rooms/" + parent + "/topics" }, body);
-        }));
+        });
+        if (type == "group")
+        {
+            foreach (var person in MatchingContacts("").Where(p => p.Str("state") == "friend"))
+            {
+                var name = person.Str("username");
+                var check = Check(Display(person), false);
+                check.Click += (_, _) =>
+                {
+                    var selectedNames = Members().Where(n => n != name);
+                    members.Text = string.Join(", ", check.IsChecked == true ? selectedNames.Append(name) : selectedNames);
+                };
+                members.TextChanged += (_, _) => check.IsChecked = Members().Contains(name);
+                box.Children.Add(check);
+            }
+        }
+        box.Children.Add(create);
         return Task.CompletedTask;
     }
 }

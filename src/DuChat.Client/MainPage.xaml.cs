@@ -10,7 +10,7 @@ public sealed partial class MainPage : Page
     private JsonNode rooms = new JsonArray(), settings = Obj(), friends = new JsonArray();
     private JsonObject prefs = Obj();
     private JsonObject? Room => rooms.Rows().FirstOrDefault(r => r.Id() == selected);
-    private bool messageLibrary, chatActions, dialogTools;
+    private bool messageLibrary, chatActions, dialogTools, peopleSearch;
     private bool Wide => UiWidth >= 760;
     private readonly DispatcherTimer pulse = new() { Interval = TimeSpan.FromSeconds(12) };
     private DateTime last = DateTime.MinValue;
@@ -30,7 +30,7 @@ public sealed partial class MainPage : Page
     {
         InitializeComponent();
         Notice.FontFamily = Face;
-        Scrim.Click += (_, _) => _ = Close();
+        Scrim.Tapped += (_, e) => { e.Handled = true; _ = Close(); };
         FrameArea.SizeChanged += (_, _) => Layout();
         Wallpaper.SizeChanged += (_, _) => DrawWallpaper();
         ActualThemeChanged += (_, _) =>
@@ -219,6 +219,7 @@ public sealed partial class MainPage : Page
         messageLibrary = me.Flag("messageLibrary");
         chatActions = me.Flag("chatActions");
         dialogTools = me.Flag("dialogTools");
+        peopleSearch = me.Flag("peopleSearch");
         user = me.Str("name");
         api.BindAccount(me.Id());
         scope = Device.Scope(api.Origin + "/" + (me.Id() == "" ? user : me.Id()));
@@ -234,6 +235,7 @@ public sealed partial class MainPage : Page
         friends = await api.Call("friends");
         PurgeHistory();
         signedIn = true;
+        UpdateUnreadCount();
         await LoadWallpaper();
         DrawWallpaper();
         refreshLogin = null;
@@ -347,6 +349,7 @@ public sealed partial class MainPage : Page
         if (full) { settings = config; friends = contacts; user = settings.Str("username"); }
         NotifyChanges(rooms, next);
         rooms = next;
+        UpdateUnreadCount();
         if (searchRoom != "" && ScopedChat == null) EndSearch();
         PurgeHistory();
         last = DateTime.UtcNow;
@@ -366,7 +369,7 @@ public sealed partial class MainPage : Page
 
     private double UiWidth => double.IsNaN(Safe.Width) ? ActualWidth : Safe.Width;
     private double UiHeight => double.IsNaN(Safe.Height) ? ActualHeight : Safe.Height;
-    private int Zoom => prefs.Num("zoom") is >= 100 and <= 150 and var scale ? (int)scale : 100;
+    private int Zoom => prefs.Num("zoom") is >= 80 and <= 150 and var scale ? (int)scale : 100;
     private void ApplyScale()
     {
         var scale = signedIn && FrameArea.ActualWidth >= 760 && !OperatingSystem.IsAndroid() ? Zoom / 100d : 1;
@@ -388,6 +391,7 @@ public sealed partial class MainPage : Page
         Rail.Visibility = Wide || showRail ? Visibility.Visible : Visibility.Collapsed;
         Conversation.Visibility = Wide || !showRail ? Visibility.Visible : Visibility.Collapsed;
         ResizeSheet();
+        if (settingsHome != null && homeHadScale != CanScale) _ = Settings();
         if (Viewer.Visibility == Visibility.Visible) FitPhoto();
         if (signedIn && (wasWide != Wide || Math.Abs(oldWidth - UiWidth) > 35))
         {

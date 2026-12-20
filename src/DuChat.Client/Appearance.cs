@@ -25,9 +25,45 @@ public sealed partial class MainPage
         await Device.Save("preferences", prefs.ToJsonString());
     }
 
+    private Task LanguageSettings()
+    {
+        var box = SettingsPage(T("Language"), Settings);
+        choosingLanguage = true;
+        var query = Input(T("LanguageSearch"));
+        query.Margin = new(18, 9, 18, 9);
+        query.CornerRadius = new(19);
+        box.Children.Add(query);
+        var list = Stack(0);
+        box.Children.Add(list);
+        void Filter()
+        {
+            list.Children.Clear();
+            string term = query.Text.Trim();
+            void LanguageRow(string code, string name, string subtitle)
+            {
+                if (!(code + " " + name + " " + subtitle).Contains(term, StringComparison.OrdinalIgnoreCase)) return;
+                bool selected = prefs.Str("locale") == code;
+                var mark = Glyph(selected ? "\uE73E" : "", Link, 17);
+                var row = Row(0, Stack(1, Label(name, 15, selected ? Link : Ink, selected), Label(subtitle, 13, Soft)), mark);
+                list.Children.Add(Tap(row, () => SaveAppearance(() => prefs["locale"] = code), 22, 8, radius: 0));
+            }
+            LanguageRow("system", T("FollowSystem"), Languages.First(x => x.Id == Resolve(Device.LanguageTag)).Name);
+            foreach (var language in Languages)
+            {
+                var culture = System.Globalization.CultureInfo.GetCultureInfo(language.Id);
+                LanguageRow(language.Id, language.Name, culture.EnglishName);
+            }
+            if (list.Children.Count == 0) list.Children.Add(Head(T("NoMatches")));
+        }
+        query.TextChanged += (_, _) => Filter();
+        Filter();
+        return Task.CompletedTask;
+    }
+
     private Task ChooseLanguage()
     {
-        var box = Show(T("Language"), back: signedIn ? Settings : Appearance);
+        if (signedIn) return LanguageSettings();
+        var box = Show(T("Language"), back: Appearance);
         choosingLanguage = true;
         var preference = prefs.Str("locale");
         void AddLanguage(string id, string title, string? note = null)
