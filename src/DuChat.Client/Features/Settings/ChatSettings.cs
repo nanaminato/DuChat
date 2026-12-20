@@ -1,6 +1,3 @@
-using Microsoft.UI.Xaml.Media.Imaging;
-using SkiaSharp;
-
 namespace DuChat.Client;
 
 public sealed partial class MainPage
@@ -194,6 +191,7 @@ public sealed partial class MainPage
     }
 
     private Task KeyboardHelp() => KeyboardHelp(Appearance);
+
     private Task KeyboardHelp(Func<Task> back)
     {
         var box = SettingsPage(T("ShortcutsGestures"), back);
@@ -216,127 +214,5 @@ public sealed partial class MainPage
         Key("Send", prefs.Flag("ctrlSend") ? "Ctrl + Enter" : "Enter");
         Key("Back", "Esc");
         return Task.CompletedTask;
-    }
-
-    private Task AccentPicker()
-    {
-        var box = Show(T("CustomAccent"), back: Appearance);
-        var color = Input(T("HexColor"), "#" + Accent, 7);
-        var sample = Box(Label(T("ChatPreview"), 15, "FFFFFF", true), Accent, 9, 14, 14);
-        string Hex() => color.Text.Trim().TrimStart('#').ToUpperInvariant();
-        var save = Primary(T("Save"), () => SaveAppearance(() => prefs["accent"] = Hex()));
-        color.TextChanged += (_, _) =>
-        {
-            string hex = Hex();
-            save.IsEnabled = hex.Length == 6 && hex.All(Uri.IsHexDigit);
-            if (save.IsEnabled) sample.Background = Paint(hex);
-        };
-        box.Children.Add(sample);
-        box.Children.Add(color);
-        box.Children.Add(Label(T("HexColor"), 13, Soft, wrap: true));
-        box.Children.Add(save);
-        box.Children.Add(MenuItem("\uE72C", T("ResetZoom"), () => SaveAppearance(() => prefs.Remove("accent"))));
-        return Task.CompletedTask;
-    }
-
-    private Task MoreThemes()
-    {
-        var list = SettingsPage(T("Theme"), Appearance);
-        foreach (var theme in ChatTheme.All)
-            list.Children.Add(MenuItem("\uE790", T(theme.LabelKey), () => SaveAppearance(() =>
-            {
-                prefs["theme"] = theme.Id;
-                ClearOverrides();
-            }), theme == Palette.Theme ? "✓" : ""));
-        return Task.CompletedTask;
-    }
-
-    private Task ModeOptions()
-    {
-        var list = Show(T("ThemeMode"), back: Appearance, dense: true);
-        foreach (var (id, label) in new[] { ("", "System"), ("light", "Light"), ("dark", "Dark") })
-            list.Children.Add(MenuItem("\uE708", T(label), () => SaveAppearance(() => prefs["mode"] = id),
-                prefs.Str("mode") == id ? "✓" : ""));
-        return Task.CompletedTask;
-    }
-
-    private Task ResetStyle() => Ask(T("ResetAppearance") + "?", async () =>
-    {
-        await SetPhoto(null);
-        await SaveAppearance(() =>
-        {
-            ClearOverrides();
-            foreach (string key in new[] { "theme", "mode", "messageSize", "plain", "leftAlign" }) prefs.Remove(key);
-        });
-    });
-
-    private Task WallpaperGallery()
-    {
-        var box = Show(T("ChatBackground"), back: Appearance, settingsLayout: true);
-        foreach (var theme in ChatTheme.All)
-        {
-            string color = theme.Colors(Dark).Wall;
-            var panel = Box(Stack(5, PreviewLine(T("PreviewIn"), Paper, false),
-                PreviewLine(T("PreviewOut"), Palette.Colors.Outgoing, true)), color, 9, 12, 10);
-            box.Children.Add(Tap(Stack(3, panel, Label(T(theme.LabelKey), 13, Link)), async () =>
-            {
-                await SetPhoto(null);
-                await SaveAppearance(() =>
-                {
-                    prefs[Dark ? "nightWall" : "wall"] = color;
-                    prefs.Remove("plain");
-                });
-            }, 0, 3));
-        }
-        box.Children.Insert(0, Option("\uE91B", T(prefs.Flag("plain") ? "ShowPattern" : "PlainBackground"), async () =>
-        {
-            await SetPhoto(null);
-            await SaveAppearance(() => prefs["plain"] = !prefs.Flag("plain"));
-        }));
-        return Task.CompletedTask;
-    }
-
-    private async Task PickWallpaper()
-    {
-        if (await Pick() is not { } file) return;
-        await SetPhoto(PrepareWall(file.Data));
-        await SaveAppearance(() => prefs.Remove("plain"));
-    }
-
-    private static byte[] PrepareWall(byte[] bytes)
-    {
-        using var encoded = SKData.CreateCopy(bytes);
-        using var codec = SKCodec.Create(encoded);
-        if (codec == null || (long)codec.Info.Width * codec.Info.Height > 32000000)
-            throw new InvalidDataException(T("InvalidWallpaper"));
-        float scale = Math.Min(1, 1920f / Math.Max(codec.Info.Width, codec.Info.Height));
-        var dimensions = codec.GetScaledDimensions(scale);
-        using var photo = SKBitmap.Decode(codec, new SKImageInfo(dimensions.Width, dimensions.Height));
-        if (photo == null) throw new InvalidDataException(T("InvalidWallpaper"));
-        using var jpeg = photo.Encode(SKEncodedImageFormat.Jpeg, 85);
-        if (jpeg == null) throw new InvalidDataException(T("InvalidWallpaper"));
-        return jpeg.ToArray();
-    }
-
-    private async Task SetPhoto(byte[]? bytes)
-    {
-        var photo = bytes == null ? null : await DecodeWallpaper(bytes);
-        await Device.Save("wallpaper", bytes == null ? "" : Convert.ToBase64String(bytes));
-        wallpaperPhoto = photo;
-    }
-
-    private async Task LoadWallpaper()
-    {
-        var data = await Device.Read("wallpaper");
-        try { wallpaperPhoto = data.Length == 0 ? null : await DecodeWallpaper(Convert.FromBase64String(data)); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { wallpaperPhoto = null; }
-    }
-
-    private static async Task<BitmapImage> DecodeWallpaper(byte[] data)
-    {
-        using var stream = new MemoryStream(data);
-        var photo = new BitmapImage();
-        await photo.SetSourceAsync(stream.AsRandomAccessStream());
-        return photo;
     }
 }

@@ -64,7 +64,7 @@
 
 | 范围 | 实现位置 | 验证结果 |
 | --- | --- | --- |
-| S1、S2、U2 | `SearchPanel.cs`、`Rooms.cs`、五套语言资源 | 已改搜索空页、焦点、分类顺序和中文菜单文案。检查了空页及分类截图，`dialog_tools.cjs` 通过全局与会话内图片搜索，`web_ui.cjs` 通过收藏入口和列表回归。 |
+| S1、S2、U2 | `SearchPanel.cs`、`ChatList.cs`、`MainMenu.cs`、五套语言资源 | 已改搜索空页、焦点、分类顺序和中文菜单文案。检查了空页及分类截图，`dialog_tools.cjs` 通过全局与会话内图片搜索，`web_ui.cjs` 通过收藏入口和列表回归。 |
 | S3、C1 | `ChannelDirectory.cs`、`Community.cs`、`ChatSpaces.cs`、`ChatChannelAdmin.cs` | `spaces_ui.cjs` 验证取消无写入、预览不订阅、主动加入及创建时保存简介。`smoke.py` 验证旧版修改标题保留简介，资料权限及超长拒绝。 |
 | G1、G2、U1 | `SpaceCreation.cs`、`Controls.cs` | `contact_ui.cjs` 验证窄屏名称、下一步、选择成员、返回、移除、批量账号大小写去重和排除本人。只有最终提交发出建群请求。 |
 | C2 | `ChatStore.cs`、`ChatSpaces.cs`、`PhotoViewer.cs` | SQLite 接口回归覆盖无效图片拒绝、群外不可读、公开频道头像可读和消息访问限制。浏览器使用文件输入回退路径验证了 PNG 预览与进入成员页。 |

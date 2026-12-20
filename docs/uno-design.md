@@ -59,20 +59,33 @@
 
 浏览器沿用同源 Cookie。桌面与手机保存受平台保护的会话，按服务与用户隔离缓存和待发队列。HTTP 是消息事实来源，SignalR 事件触发补齐，连接恢复后重新读取状态。客户端发送和附件上传各有唯一标识，重试保持原标识。切换会话或账号后丢弃已过期的界面刷新结果。
 
-## 代码落点
+## 客户端代码导航
 
-| 位置 | 责任 |
+[DuChat.Client](../src/DuChat.Client) 使用 Uno 单项目。根目录的 [App.xaml.cs](../src/DuChat.Client/App.xaml.cs) 创建窗口，[MainPage.xaml](../src/DuChat.Client/MainPage.xaml) 定义侧栏、会话区、资料栏和遮罩层，[MainPage.xaml.cs](../src/DuChat.Client/MainPage.xaml.cs) 负责启动、生命周期和通用异常提示。全局引用放在 `GlobalUsings.cs`。
+
+各功能的页面代码仍是 `DuChat.Client.MainPage` 的分部类，共用 XAML 控件和页面状态。目录用于定位职责，编译时仍属于同一个页面。项目自动收集 C# 文件，无须逐个加入项目文件。
+
+| 路径 | 主要职责和入口 |
 | --- | --- |
-| `MainPage.xaml` 与 `MainPage.xaml.cs` | 安全区、双栏与窄屏导航、账号切换、重连和状态刷新 |
-| `Palette.cs`、`Controls.cs` | 共用颜色、字体、头像、控件和操作面板 |
-| `Rooms.cs`、`Conversation.cs`、`Composer.cs` | 会话、搜索、时间线、评论、附件、草稿与待发送队列 |
-| `Navigation.cs`、`MessageBrowser.cs`、`Selection.cs` | 分栏、上下文菜单、搜索、来源分组、批量消息操作 |
-| `ChatActions.cs`、`EmojiPicker.cs`、`VoiceMessages.cs` | 聊天快捷操作、分类表情、录音和播放 |
-| `SearchPanel.cs`、`PhotoViewer.cs`、`MessageContent.cs` | 分类搜索、最近记录、图片浏览、引用、链接和文件预览 |
-| `Typing.cs`、服务端 `Realtime/Typing.cs` | 输入提示及其接收范围 |
-| `Community.cs`、`Settings.cs` | 好友、群成员、频道管理、资料、设备、隐私和外观 |
-| `Services/ChatApi.cs` | HTTP、Cookie、SignalR，以及裁剪构建需要的 JSON 元数据 |
-| `Services/Device.cs`、`Platforms/` | Windows DPAPI、Android Keystore、浏览器 IndexedDB、系统返回与推送 |
+| [Shell](../src/DuChat.Client/Shell) | `Layout.cs` 控制宽窄屏和缩放，`Navigation.cs` 处理返回、键盘和深链接，`MainMenu.cs` 绘制主菜单，`Synchronization.cs` 连接 SignalR 并合并刷新，`Notifications.cs` 更新提示及未读计数。 |
+| [UI](../src/DuChat.Client/UI) | 调色板、主题、壁纸绘制、通用控件和弹层。设置页专用控件留在设置目录。 |
+| [Features/Accounts](../src/DuChat.Client/Features/Accounts) | `Login.cs` 负责登录表单，`Session.cs` 恢复和重置当前账号，`AccountSessions.cs` 管理账号切换。 |
+| [Features/Chats](../src/DuChat.Client/Features/Chats) | `Rooms.cs` 提供会话入口和展示信息，`ChatList.cs` 绘制列表与筛选，另有快捷操作、静音、清空记录和独立壁纸。 |
+| [Features/Conversation](../src/DuChat.Client/Features/Conversation) | `Conversation.cs` 打开会话与评论，`MessageHistory.cs` 加载和标记已读，`ConversationView.cs` 创建会话容器与标题栏。时间线、气泡、正文、消息操作、多选及输入提示各自独立。 |
+| [Features/Composer](../src/DuChat.Client/Features/Composer) | `Composer.cs` 管理输入框和草稿，`Outbox.cs` 负责发送、持久化与重试，`Attachments.cs` 处理选取、拖放和下载。表情、贴纸、语音消息也在这里。 |
+| [Features/Media](../src/DuChat.Client/Features/Media) | 图片加载与预览、视频播放和通话入口。浏览器通话页面在 `Platforms/WebAssembly/wwwroot`。 |
+| [Features/Search](../src/DuChat.Client/Features/Search) | 搜索面板与最近记录、会话内搜索、日期筛选、共享媒体和收藏来源。 |
+| [Features/Community](../src/DuChat.Client/Features/Community) | 联系人和资料、群成员、群组与频道创建、频道目录和管理员操作。 |
+| [Features/Settings](../src/DuChat.Client/Features/Settings) | 从 `Settings.cs` 进入账号、隐私、通知、文件夹、外观、壁纸、聊天和高级设置。 |
+| [Features/Personal](../src/DuChat.Client/Features/Personal) | 个人模式入口、发现配对、设备列表、对话和传输界面。原生平台使用 [DuChat.Personal](../src/DuChat.Personal) 的通信实现。 |
+| [Services](../src/DuChat.Client/Services) | `ChatApi.cs` 管理网络连接和会话凭据，`Wire.cs` 读写 JSON，`HistoryCache.cs` 管理本机离线历史，`Device.cs` 提供设备存储，`TextCatalog.cs` 加载语言资源。 |
+| [Platforms](../src/DuChat.Client/Platforms) | 各平台的启动入口、系统返回、文件操作、录音、推送和浏览器互操作。 |
+
+### 常用调用路径
+
+- 启动标准模式时，`Boot` 调用 `ResumeStandard`，登录成功后由 `Enter` 载入账号状态并启动 `StartSynchronization`。来自旧账号的回调会先检查连接身份。
+- 收到变更后，`Signal` 合并事件，`Refresh` 核对会话和权限，必要时调用 `Fetch`。消息按 `DrawMessages`、`Bubble`、`LinkText` 的顺序生成时间线、气泡和正文。
+- 发送时，`SendMessage` 将内容写入待发队列，`Drain` 负责投递和重试。原生端的最近历史由 `HistoryCache` 按账号保存，和待发队列分开管理。
 
 ## 设置和遮罩
 

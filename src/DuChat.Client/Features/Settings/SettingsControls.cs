@@ -97,6 +97,7 @@ public sealed partial class MainPage
         });
 
     private readonly SemaphoreSlim settingsWrite = new(1, 1);
+
     private async Task SetAccountOption(string section, string key, bool value)
     {
         var source = api;
@@ -110,15 +111,5 @@ public sealed partial class MainPage
             if (api == source && signedIn) settings[section] = data;
         }
         finally { settingsWrite.Release(); }
-    }
-
-    private void UpdateUnreadCount()
-    {
-        if (!signedIn) return;
-        var visible = Chats.Where(r => !r.Flag("archived") && (!prefs.Flag("omitMuted") || !r.Flag("muted")));
-        var count = visible.Sum(r => prefs.Flag("countChats")
-            ? r.Num("unread") > 0 || r.Flag("markedUnread") ? 1L : 0L
-            : Math.Max(r.Num("unread"), r.Flag("markedUnread") ? 1L : 0L));
-        App.Host.Title = count > 0 ? $"DuChat ({count})" : "DuChat";
     }
 }

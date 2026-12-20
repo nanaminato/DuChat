@@ -2,6 +2,7 @@ namespace DuChat.Client;
 
 public sealed partial class MainPage
 {
+    private Grid? emojiPanel;
     private readonly List<string> recentEmoji = [];
     private static readonly (string Label, string Mark, string Items)[] EmojiGroups =
     [

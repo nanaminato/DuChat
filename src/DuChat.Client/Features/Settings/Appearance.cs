@@ -4,7 +4,6 @@ public sealed partial class MainPage
 {
     private bool renderingAppearance;
     private bool choosingLanguage;
-    private Action? refreshLogin;
 
     private async Task SaveAppearance(Action change)
     {
@@ -179,4 +178,56 @@ public sealed partial class MainPage
         prefs.Remove("nightWall");
         prefs.Remove("accent");
     }
+
+    private Task AccentPicker()
+    {
+        var box = Show(T("CustomAccent"), back: Appearance);
+        var color = Input(T("HexColor"), "#" + Accent, 7);
+        var sample = Box(Label(T("ChatPreview"), 15, "FFFFFF", true), Accent, 9, 14, 14);
+        string Hex() => color.Text.Trim().TrimStart('#').ToUpperInvariant();
+        var save = Primary(T("Save"), () => SaveAppearance(() => prefs["accent"] = Hex()));
+        color.TextChanged += (_, _) =>
+        {
+            string hex = Hex();
+            save.IsEnabled = hex.Length == 6 && hex.All(Uri.IsHexDigit);
+            if (save.IsEnabled) sample.Background = Paint(hex);
+        };
+        box.Children.Add(sample);
+        box.Children.Add(color);
+        box.Children.Add(Label(T("HexColor"), 13, Soft, wrap: true));
+        box.Children.Add(save);
+        box.Children.Add(MenuItem("\uE72C", T("ResetZoom"), () => SaveAppearance(() => prefs.Remove("accent"))));
+        return Task.CompletedTask;
+    }
+
+    private Task MoreThemes()
+    {
+        var list = SettingsPage(T("Theme"), Appearance);
+        foreach (var theme in ChatTheme.All)
+            list.Children.Add(MenuItem("\uE790", T(theme.LabelKey), () => SaveAppearance(() =>
+            {
+                prefs["theme"] = theme.Id;
+                ClearOverrides();
+            }), theme == Palette.Theme ? "✓" : ""));
+        return Task.CompletedTask;
+    }
+
+    private Task ModeOptions()
+    {
+        var list = Show(T("ThemeMode"), back: Appearance, dense: true);
+        foreach (var (id, label) in new[] { ("", "System"), ("light", "Light"), ("dark", "Dark") })
+            list.Children.Add(MenuItem("\uE708", T(label), () => SaveAppearance(() => prefs["mode"] = id),
+                prefs.Str("mode") == id ? "✓" : ""));
+        return Task.CompletedTask;
+    }
+
+    private Task ResetStyle() => Ask(T("ResetAppearance") + "?", async () =>
+    {
+        await SetPhoto(null);
+        await SaveAppearance(() =>
+        {
+            ClearOverrides();
+            foreach (string key in new[] { "theme", "mode", "messageSize", "plain", "leftAlign" }) prefs.Remove(key);
+        });
+    });
 }

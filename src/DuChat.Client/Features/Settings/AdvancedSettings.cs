@@ -34,18 +34,17 @@ public sealed partial class MainPage
         return !prefs.Flag("powerSave") && !prefs.Flag("manualPhoto." + kind);
     }
 
-    private int cacheVersion;
     private Task CacheSettings()
     {
         var box = SettingsPage(T("ManageCache"), Advanced);
         GroupLabel(box, T("Storage"));
         ValueRow(box, T("MediaCache"), pictures.Count.ToString());
-        if (!OperatingSystem.IsBrowser()) ValueRow(box, T("OfflineHistory"), snapshots.Sum(s => s.Value.Rows().Count()).ToString());
+        if (!OperatingSystem.IsBrowser()) ValueRow(box, T("OfflineHistory"), snapshots.Count.ToString());
         HelpText(box, T("CacheHelp"));
         box.Children.Add(MenuItem("\uE74D", T("ClearCache"), () => Ask(T("ClearCache") + "?", async () =>
         {
             var account = scope;
-            if (!OperatingSystem.IsBrowser()) await Device.Save("history" + account, "");
+            if (!OperatingSystem.IsBrowser()) await HistoryCache.Delete(account);
             if (scope != account || !signedIn) return;
             cacheVersion++;
             snapshots.Clear();

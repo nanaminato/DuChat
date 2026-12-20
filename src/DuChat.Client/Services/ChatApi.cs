@@ -7,43 +7,9 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 namespace DuChat.Client;
 
-// SignalR's only payload is the affected room ID. Keep it available in trimmed WASM and Android builds.
+// SignalR events use string arguments. Keep them available in trimmed WASM and Android builds.
 [JsonSerializable(typeof(string))]
 internal partial class HubTypes : JsonSerializerContext { }
-
-internal static class Wire
-{
-    public static string Str(this JsonNode? n, string key) => n?[key]?.ToString() ?? "";
-    public static bool Flag(this JsonNode? n, string key) => n?[key]?.GetValue<bool>() == true;
-    public static long Num(this JsonNode? n, string key) => long.TryParse(n.Str(key), out var i) ? i : 0;
-    public static IEnumerable<JsonObject> Rows(this JsonNode? n) => n is JsonArray a ? a.OfType<JsonObject>() : [];
-    public static JsonObject Obj(params (string Key, JsonNode? Value)[] fields)
-    {
-        var obj = new JsonObject();
-        foreach (var f in fields) obj[f.Key] = f.Value;
-        return obj;
-    }
-    public static JsonArray Strings(IEnumerable<string> names)
-    {
-        var a = new JsonArray();
-        foreach (var s in names) a.Add((JsonNode?)s);
-        return a;
-    }
-    public static string Escape(string s) => Uri.EscapeDataString(s.Trim());
-    public static string Id(this JsonNode n) => n.Str("id");
-    public static long Seq(this JsonNode n) => n.Num("sequence");
-    public static string Stamp(this JsonNode n, string key = "sentAt") =>
-        DateTimeOffset.TryParse(n.Str(key), out var dt) ? dt.LocalDateTime.ToString(
-            dt.LocalDateTime.Date == DateTime.Today ? "HH:mm" : Locale == "es" ? "dd/MM HH:mm" : "MM/dd HH:mm", Culture) : "";
-    public static bool Matches(JsonObject room, JsonObject? folder)
-    {
-        if (folder == null) return true;
-        bool Contains(string key) => folder[key] is JsonArray list && list.Any(n => n?.ToString() == room.Id());
-        var kind = folder.Str("kind");
-        return !Contains("exclude") && (Contains("include") || kind == "all" || kind == room.Str("type") ||
-            (kind == "group" && room.Str("type") == "topic") || (kind == "unread" && (room.Num("unread") > 0 || room.Flag("markedUnread"))));
-    }
-}
 
 internal sealed class RequestError(int status, string detail) : Exception(detail)
 {
@@ -68,6 +34,7 @@ internal sealed class ChatApi : IAsyncDisposable
         try { await hub.SendCoreAsync("Typing", [id, typing ? "start" : "stop"]); }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); }
     }
+
     public string Session => cookies.GetCookies(Origin)["DuChat.Session"]?.Value ?? "";
 
     public static Uri ParseServer(string address)

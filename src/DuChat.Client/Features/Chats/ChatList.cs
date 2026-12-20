@@ -1,46 +1,22 @@
 using Windows.System;
+
 namespace DuChat.Client;
 
 public sealed partial class MainPage
 {
+    private string folder = "", filter = "";
     private StackPanel list = null!, tabs = null!;
     private TextBox search = null!;
     private bool archive;
     private Button? composeMessage;
-    private IEnumerable<JsonObject> Chats => rooms.Rows().Where(r => r.Str("type") != "saved" && !r.Flag("removed") &&
-        (r.Str("type") != "direct" || r.Num("latest") > 0 || !string.IsNullOrWhiteSpace(drafts.GetValueOrDefault(r.Id()))));
-    private JsonObject? SavedRoom => rooms.Rows().FirstOrDefault(r => r.Str("type") == "saved");
 
-    private Task OpenSaved() => SavedRoom is { } saved ? Open(saved.Id()) : Create("saved", Obj());
-
-    private void Status()
+    private static bool Matches(JsonObject room, JsonObject? folder)
     {
-        search.PlaceholderText = api.Online ? T("Search") : T("Connecting");
-    }
-    private static string Title(JsonObject r) => r.Str("type") == "saved" ? T("SavedMessages") : r.Str("title");
-    private static string Kind(JsonObject r) => r.Str("type") switch
-    {
-        "direct" => "@" + r.Str("avatarName"),
-        "topic" => T("Topic"),
-        "group" => T("Group"),
-        "channel" => T("Channel"),
-        _ => T("OnlyYou")
-    };
-    private Border Avatar(JsonObject room, int size)
-    {
-        var avatar = Initial(Title(room), size, room.Str("type") switch
-        {
-            "saved" => "\uE734",
-            "topic" => "\uE8F2",
-            _ => null
-        });
-        if (room.Str("avatarVersion") is { Length: > 0 } version)
-        {
-            string path = room.Str("avatarName") is { Length: > 0 } name
-                ? "avatars/" + Escape(name) : $"rooms/{room.Id()}/avatar";
-            _ = Picture(avatar, path + "?v=" + Escape(version));
-        }
-        return avatar;
+        if (folder == null) return true;
+        bool Contains(string key) => folder[key] is JsonArray list && list.Any(n => n?.ToString() == room.Id());
+        var kind = folder.Str("kind");
+        return !Contains("exclude") && (Contains("include") || kind == "all" || kind == room.Str("type") ||
+            (kind == "group" && room.Str("type") == "topic") || (kind == "unread" && (room.Num("unread") > 0 || room.Flag("markedUnread"))));
     }
 
     private void BuildRail()
@@ -229,120 +205,5 @@ public sealed partial class MainPage
                 list.Children.Add(link);
             }
         }
-    }
-
-    private string AccountName => settings["profile"].Str("displayName") is { Length: > 0 } name ? name : user;
-    private Border AccountAvatar(int size) => Avatar(Obj(("title", AccountName), ("avatarName", user),
-        ("avatarVersion", settings["profile"].Str("avatarVersion"))), size);
-
-    private static Grid Divider(double height = 1) => new()
-    {
-        Height = height, Background = Paint(height == 1 ? Line : Field), Margin = new(0, 6, 0, 6)
-    };
-
-    private Button MenuItem(string glyph, string text, Func<Task> action, string? hint = null, bool danger = false)
-    {
-        var color = danger ? Danger : Ink;
-        var end = Label(hint ?? "", 13, Link);
-        end.MaxWidth = 116;
-        UIElement icon = glyph == "\uE734" ? new Microsoft.UI.Xaml.Shapes.Polygon
-        {
-            Points = new PointCollection { new(3, 1), new(15, 1), new(15, 17), new(9, 13), new(3, 17) },
-            Stroke = Paint(color), StrokeThickness = 1.3, Width = 18, Height = 19,
-            VerticalAlignment = VerticalAlignment.Center
-        } : Glyph(glyph, color, 18);
-        var row = Row(1, icon, Label(text, 14, color, wrap: true), end);
-        row.ColumnSpacing = 17;
-        var button = Tap(row, action, 21, 6, radius: 0);
-        button.MinHeight = Wide ? 40 : 48;
-        return button;
-    }
-
-    private Task Menu()
-    {
-        ResetPopup();
-        choosingLanguage = renderingAppearance = false;
-        sheetBack = null;
-        settingsSheet = false;
-        settingsHome = null;
-        drawer = true;
-        Sheet.Children.Clear();
-        Sheet.HorizontalAlignment = HorizontalAlignment.Left;
-        Sheet.Background = Paint(Paper);
-        Scrim.Background = Paint("80000000");
-        ResizeSheet();
-        var avatar = AccountAvatar(48);
-        avatar.HorizontalAlignment = HorizontalAlignment.Left;
-        avatar.Margin = new(0, 0, 0, 11);
-        var profile = Stack(1, avatar, Label(AccountName, 14, Ink, true), Label("@" + user, 13, Link));
-        var account = Tap(profile, MyProfile, 23, 15, radius: 0);
-        var rows = Stack(0, extended ? Row(0, account, Icon("\uE70D", T("SwitchAccount"), AccountList)) : account, Divider(),
-            MenuItem("\uE77B", T("MyProfile"), MyProfile), Divider(),
-            MenuItem("\uE716", T("NewGroup"), () => NewSpace("group")),
-            MenuItem("\uE789", T("NewChannel"), () => NewSpace("channel")),
-            MenuItem("\uE8FA", T("Contacts"), Contacts, friends.Rows().Count(f => f.Str("state") == "incoming") is > 0 and var n ? n.ToString() : ""),
-            MenuItem("\uE774", T("BrowseChannels"), Channels),
-            MenuItem("\uE734", T("SavedMessages"), OpenSaved),
-            MenuItem("\uE713", T("Settings"), Settings));
-        var toggle = new ToggleSwitch { IsOn = Dark, OnContent = "", OffContent = "", MinWidth = 0, Width = 48 };
-        async Task Night()
-        {
-            prefs["mode"] = Dark ? "light" : "dark";
-            ApplyTheme();
-            await Menu();
-            await Device.Save("preferences", prefs.ToJsonString());
-        }
-        toggle.Toggled += async (_, _) => { if (toggle.IsOn != Dark) await Run(Night); };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, T("NightMode"));
-        var night = Row(0, MenuItem("\uE708", T("NightMode"), Night), toggle);
-        night.Margin = new(0, 0, 14, 0);
-        rows.Children.Add(night);
-        rows.Children.Add(Divider());
-        if (extended) rows.Children.Add(MenuItem("\uE717", T("Calls"), Calls));
-        rows.Children.Add(MenuItem("\uE7B8", T("Archived"), () => FilterChats("", true)));
-        rows.Children.Add(MenuItem("\uE8B7", T("Unread"), () => FilterChats("*", false)));
-#if !__WASM__
-        rows.Children.Add(MenuItem("\uE772", T("PersonalMode"), StartPersonal));
-#endif
-        var about = Stack(1, Label("DuChat", 13, Soft, true), Label(api.Origin.Authority, 12, Soft));
-        about.Margin = new(23, 10, 12, 13);
-        sheetScroll = Scroll(rows);
-        Sheet.Children.Add(Column(0, sheetScroll, about));
-        Overlay.Visibility = Visibility.Visible;
-        return Task.CompletedTask;
-    }
-
-    private async Task FilterChats(string key, bool archived)
-    {
-        await Close();
-        globalSearch = false;
-        category = "";
-        archive = archived;
-        folder = key;
-        filter = "";
-        BuildRail();
-    }
-
-    private Task Direct(string name)
-    {
-        var existing = rooms.Rows().FirstOrDefault(r => r.Str("type") == "direct" &&
-            r.Str("avatarName").Equals(name, StringComparison.OrdinalIgnoreCase));
-        return existing != null ? OpenResult(existing.Id()) : Create("rooms", Obj(("type", "direct"), ("members", Strings([name]))));
-    }
-
-    private async Task Create(string path, JsonObject data)
-    {
-        var source = api;
-        var result = await source.Call(path, data);
-        if (source != api || !signedIn) return;
-        await Close();
-        globalSearch = false;
-        category = "";
-        folder = filter = "";
-        archive = false;
-        await Refresh();
-        if (source != api || !signedIn) return;
-        BuildRail();
-        await Open(result.Id());
     }
 }

@@ -1,12 +1,13 @@
 using Microsoft.UI.Xaml.Documents;
 using System.Text.RegularExpressions;
-using Windows.ApplicationModel.DataTransfer;
-using Windows.Storage;
 
 namespace DuChat.Client;
 
 public sealed partial class MainPage
 {
+    private static string Summary(JsonObject m) => m.Flag("deleted") ? T("MessageDeleted")
+        : m.Str("text") != "" ? m.Str("text") : m["attachment"].Str("mime") == "audio/wav" ? T("VoiceNote") : m["attachment"].Str("name");
+    private static string MessagePath(JsonObject m) => $"rooms/{m.Str("roomId")}/messages/{m.Seq()}";
     // Keep displayed links identical to the message. Do not request previews or follow custom schemes.
     private static readonly Regex Website = new(@"https?://[^\s<>""“”‘’，。！？、]+",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
@@ -56,64 +57,4 @@ public sealed partial class MainPage
         card.ColumnSpacing = 10;
         return card;
     }
-
-#if !__ANDROID__
-    private bool AcceptAttachment => signedIn && CanSend && input != null && editing == 0 && !sending &&
-        attachment == null && Conversation.Visibility == Visibility.Visible &&
-        Overlay.Visibility != Visibility.Visible && Viewer.Visibility != Visibility.Visible;
-
-#if __WASM__
-    private void ReceiveBrowserFile(double position, string name)
-    {
-        if (!AcceptAttachment || name.Length == 0) return;
-        if (position < 0)
-        {
-            if (input?.FocusState == FocusState.Unfocused) return;
-        }
-        else if (position * UiWidth < Sidebar.Width.Value || position * UiWidth > Sidebar.Width.Value + ChatWidth)
-            return;
-        var receiver = api;
-        var key = DraftKey;
-        _ = Run(async () =>
-        {
-            var file = await BrowserFiles.Read();
-            if (receiver != api || key != DraftKey || !AcceptAttachment) return;
-            if (file.Length == 0) { Toast(T("FileSize")); return; }
-            attachment = (name, Convert.FromBase64String(file));
-            Composer();
-            input?.Focus(FocusState.Programmatic);
-        });
-    }
-#else
-    private async Task PrepareFile(DataPackageView data)
-    {
-        var target = DraftKey;
-        var origin = api;
-        if (!AcceptAttachment || !data.Contains(StandardDataFormats.StorageItems)) return;
-        var items = await data.GetStorageItemsAsync();
-        if (items.Count != 1 || items[0] is not StorageFile file) { Toast(T("FileSize")); return; }
-        var chosenFile = await ReadAttachment(file, false);
-        if (api != origin || target != DraftKey || !AcceptAttachment) return;
-        attachment = chosenFile;
-        Composer();
-        input?.Focus(FocusState.Programmatic);
-    }
-
-    private void AttachmentDrop(Grid area)
-    {
-        area.AllowDrop = true;
-        area.DragOver += (_, args) =>
-        {
-            if (AcceptAttachment && args.DataView.Contains(StandardDataFormats.StorageItems))
-                args.AcceptedOperation = DataPackageOperation.Copy;
-        };
-        area.Drop += async (_, args) =>
-        {
-            var deferral = args.GetDeferral();
-            try { await Run(() => PrepareFile(args.DataView)); }
-            finally { deferral.Complete(); }
-        };
-    }
-#endif
-#endif
 }

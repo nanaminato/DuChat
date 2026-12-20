@@ -7,9 +7,6 @@ namespace DuChat.Client;
 public sealed partial class MainPage
 {
     private Point? popupPoint;
-    private int searchRevision;
-    private StackPanel? inlineHits;
-    private Grid? emojiPanel;
     private double ChatWidth => UiWidth - Sidebar.Width.Value -
         (Inspector.Visibility == Visibility.Visible ? Inspector.Width : 0);
 
@@ -214,5 +211,44 @@ public sealed partial class MainPage
         Inspector.Children.Add(Column(2, header, new Grid { Height = 1, Background = Paint(Line) }, Scroll(body)));
         if (redraw) DrawMessages();
         return body;
+    }
+
+    internal void HandleTarget()
+    {
+        if (signedIn) _ = Run(FollowTarget);
+    }
+
+    private async Task FollowTarget()
+    {
+        if (Device.Target.Length > 0)
+        {
+            var query = Device.Target.TrimStart('?').Split('&');
+            string Get(string key) => query.FirstOrDefault(x => x.StartsWith(key + "="))?.Split('=').Last() ?? "";
+            Device.Target = "";
+            if (Guid.TryParse(Get("room"), out var target) && rooms.Rows().Any(r => r.Id() == target.ToString()))
+            {
+                long.TryParse(Get("message"), out var seq);
+                await Open(target.ToString(), seq);
+                if (long.TryParse(Get("comments"), out var post)) await Comments(Room!, post);
+            }
+        }
+    }
+
+    internal bool Back()
+    {
+        if (Viewer.Visibility == Visibility.Visible) { HidePhotos(); return true; }
+        if (Overlay.Visibility == Visibility.Visible) { _ = Run(sheetBack ?? Close); return true; }
+#if !__WASM__
+        if (personal != null)
+        {
+            if (localPeer == "") return false;
+            SelectDevice("");
+            return true;
+        }
+#endif
+        if (signedIn && CancelNavigation()) return true;
+        if (selected != "") { _ = Run(() => Open(threadPath != "" || jump > 0 ? selected : "", latest: jump > 0)); return true; }
+        if (signedIn && (archive || filter != "" || folder != "")) { archive = false; folder = filter = ""; BuildRail(); return true; }
+        return false;
     }
 }

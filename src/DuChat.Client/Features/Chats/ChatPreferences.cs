@@ -2,11 +2,42 @@ namespace DuChat.Client;
 
 public sealed partial class MainPage
 {
-    private static string PeerStatus(JsonObject room)
+    private Task RoomMenu(JsonObject room, Windows.Foundation.Point? anchor = null)
     {
-        if (room.Flag("online")) return T("Online");
-        return DateTimeOffset.TryParse(room.Str("lastSeen"), out var time)
-            ? T("LastSeen") + " " + time.LocalDateTime.ToString("g", Culture) : Kind(room);
+        var panel = ContextActions(Title(room), anchor);
+        panel.Children.Add(MenuItem("\uE77B", InfoTitle(room), () => Details(room)));
+        panel.Children.Add(MenuItem("\uE721", T("SearchInChat"), () => Search(room.Id())));
+        if (room.Str("type") != "saved")
+        {
+            RoomPreferences(panel, room);
+            bool read = room.Num("unread") > 0 || room.Flag("markedUnread");
+            if (read || chatActions)
+                panel.Children.Add(MenuItem("\uE73E", T(read ? "MarkRead" : "MarkUnread"), () => ToggleRead(room)));
+            panel.Children.Add(MenuItem("\uE8B7", T("ChangeFolder"), () => ChangeFolder(room)));
+        }
+        else if (messageLibrary)
+            panel.Children.Add(MenuItem("\uE8B7", T("ByChat"), () => SavedSources(room)));
+        HistoryOptions(panel, room);
+        return Task.CompletedTask;
+    }
+
+    private void RoomPreferences(StackPanel panel, JsonObject room)
+    {
+        foreach (var (key, icon, on, off) in new[] { ("muted", "\uE7ED", "Mute", "Unmute"),
+                     ("pinned", "\uE718", "PinChat", "Unpin"), ("archived", "\uE7B8", "Archive", "Unarchive") })
+        {
+            var active = room.Flag(key);
+            if (key == "muted" && extended)
+            {
+                panel.Children.Add(MenuItem(icon, active ? MuteLabel(room) : T("Mute"), () => MuteOptions(room)));
+                continue;
+            }
+            panel.Children.Add(MenuItem(icon, T(active ? off : on), async () =>
+            {
+                await Change($"rooms/{room.Id()}/preference", Obj(("key", key), ("value", !active)));
+                if (Inspector.Visibility == Visibility.Visible && Room is { } current) await Details(current);
+            }));
+        }
     }
 
     private static string MuteLabel(JsonObject room) =>
@@ -87,32 +118,6 @@ public sealed partial class MainPage
             await Refresh();
         }, true));
         box.Children.Add(Option("\uE711", T("Cancel"), Close));
-        return Task.CompletedTask;
-    }
-
-    private Task ManagePhoto(JsonObject room)
-    {
-        var box = Show(T("UploadAvatar"), back: () => Details(room));
-        var source = api;
-        async Task Save(byte[]? data)
-        {
-            if (source != api || !signedIn) return;
-            await Change($"rooms/{room.Id()}/avatar", Obj(("picture", data == null ? null : Convert.ToBase64String(data))), "PUT");
-            if (api == source && Room is { } current && current.Id() == room.Id()) await Details(current);
-        }
-        box.Children.Add(Option("\uE91B", T("UploadAvatar"), async () =>
-        {
-            var page = sheetScroll;
-            if (await Pick(true) is not { } file || page != sheetScroll) return;
-            using var encoded = SkiaSharp.SKData.CreateCopy(file.Data);
-            using var codec = SkiaSharp.SKCodec.Create(encoded);
-            if (codec == null || (long)codec.Info.Width * codec.Info.Height > 32000000 ||
-                codec.EncodedFormat is not (SkiaSharp.SKEncodedImageFormat.Png or SkiaSharp.SKEncodedImageFormat.Jpeg or SkiaSharp.SKEncodedImageFormat.Webp))
-                throw new InvalidDataException(T("InvalidAvatar"));
-            await Save(file.Data);
-        }, "PNG / JPEG / WebP · 1 MiB"));
-        if (room.Str("avatarVersion") != "")
-            box.Children.Add(Option("\uE74D", T("ClearAvatar"), () => Ask(T("ClearAvatar") + "?", () => Save(null)), danger: true));
         return Task.CompletedTask;
     }
 }
