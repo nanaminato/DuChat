@@ -2,22 +2,27 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1, 65535)][int]$Port = 5190,
+    [switch]$LegacyWeb,
     [switch]$SkipBuild
 )
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
     $web = Join-Path $PSScriptRoot 'src/DuChat.Web'
-    $app = Join-Path $PSScriptRoot 'src/DuChat.Server/bin/Debug/net10.0/DuChat.Server.dll'
-    $client = Join-Path $web 'dist/duchat-web/browser'
+    $app = Join-Path $PSScriptRoot 'data/server/DuChat.Server.dll'
+    $client = if ($LegacyWeb) { Join-Path $web 'dist/duchat-web/browser' } else { Join-Path $PSScriptRoot 'data/web/wwwroot' }
     if (!$SkipBuild) {
-        if (!(Test-Path "$web/node_modules/@angular/cli/bin/ng.js")) {
-            npm --prefix $web ci --no-audit --no-fund
-            if ($LASTEXITCODE) { throw 'npm ci failed' }
+        if ($LegacyWeb) {
+            if (!(Test-Path "$web/node_modules/@angular/cli/bin/ng.js")) {
+                npm --prefix $web ci --no-audit --no-fund
+                if ($LASTEXITCODE) { throw 'npm ci failed' }
+            }
+            npm --prefix $web run build
+        } else {
+            dotnet publish src/DuChat.Client -f net11.0-browserwasm -c Release -o data/web
         }
-        npm --prefix $web run build
         if ($LASTEXITCODE) { throw 'Web build failed' }
-        dotnet build DuChat.slnx
+        dotnet publish src/DuChat.Server -c Release -o data/server
         if ($LASTEXITCODE) { throw 'Server build failed' }
     }
     if (!(Test-Path $app) -or !(Test-Path "$client/index.html")) {
@@ -35,7 +40,9 @@ try {
     $settings['Chat__Keys'] = Join-Path $data 'keys'
     $settings['ChatDatabase__Provider'] = 'Sqlite'
     $settings['ConnectionStrings__Chat'] = 'Data Source="' + (Join-Path $data 'chat.db') + '"'
-    $settings['Chat__Invite'] = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
+    $settings['Chat__Invite'] = if ($env:Chat__Invite) { $env:Chat__Invite } else {
+        [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
+    }
     Write-Host "DuChat  http://127.0.0.1:$Port/chat"
     Write-Host "Registration invite  $($settings['Chat__Invite'])"
     $server = [Diagnostics.Process]::Start($process)

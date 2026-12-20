@@ -16,8 +16,8 @@ from uuid import uuid4
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SERVER = ROOT / "src/DuChat.Server/bin/Debug/net10.0/DuChat.Server.dll"
-CLIENT = ROOT / "src/DuChat.Web/dist/duchat-web/browser"
+SERVER = ROOT / "data/server/DuChat.Server.dll"
+CLIENT = ROOT / "data/web/wwwroot"
 
 
 @contextlib.contextmanager
@@ -37,7 +37,7 @@ def server(directory, invite):
                     raise RuntimeError("Server exited at startup")
                 try:
                     with build_opener(ProxyHandler({})).open(url + "/chat", timeout=2) as page:
-                        assert b"DuChat" in page.read()
+                        assert b"uno-bootstrap.js" in page.read()
                     break
                 except URLError:
                     time.sleep(.1)
@@ -53,10 +53,12 @@ def server(directory, invite):
 def client(url):
     browser = build_opener(ProxyHandler({}), HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
-    def call(path, data=None, status=None, mime="application/json", method=None):
+    def call(path, data=None, status=None, mime="application/json", method=None, account=None):
         body = data if isinstance(data, bytes) or data is None else json.dumps(data).encode()
         request = Request(url + "/api/chat" + path, body,
                           {"X-DuChat": "1", "Content-Type": mime}, method=method)
+        if account:
+            request.add_header("X-DuChat-Account", account)
         try:
             response = browser.open(request, timeout=10)
         except HTTPError as error:
@@ -81,10 +83,17 @@ def run(directory):
     with server(directory, invite) as url:
         alice, bob, carol = [client(url) for _ in range(3)]
         alice("/rooms", status=401)
+        compressed = Request(url + "/duchat.js", headers={"Accept-Encoding": "br"})
+        with build_opener(ProxyHandler({})).open(compressed) as response:
+            assert response.headers["Content-Encoding"] == "br"
+            assert response.headers["Content-Type"] in ("text/javascript", "application/javascript")
         for name, user in zip(("alice", "bob", "carol"), (alice, bob, carol)):
             credentials = dict(name=name, password=password)
             user("/register", dict(credentials, invite=invite), 204)
             assert user("/login", credentials)["name"] == name
+            assert user("/me")["id"] and user("/me")["name"] == name
+        # A changed session cookie must never send a queued message as another user.
+        alice("/saved", {}, 401, account=bob("/me")["id"])
         alice("/friends", dict(username="bob"))
         peer = bob("/friends")[0]
         assert peer["state"] == "incoming"
@@ -116,12 +125,33 @@ def run(directory):
         carol(download, status=404)
         bob(path + "/2/delete", {})
         assert alice(path)[1]["deleted"]
+        alice(f"/rooms/{direct}/preference", dict(key="pinned", value=True))
+        assert next(r for r in alice("/rooms") if r["id"] == direct)["pinned"]
+        folders = [dict(name="People", kind="direct", include=[direct], exclude=[])]
+        alice("/settings/folders", folders)
+        alice("/settings/profile", dict(displayName="Alice", bio="Hi"))
+        alice("/settings/privacy", dict(groupInvites=False))
+        config = alice("/settings")
+        assert config["folders"] == folders and config["profile"]["displayName"] == "Alice"
+        assert not config["privacy"]["groupInvites"]
+        device = client(url)
+        device("/login", dict(name="alice", password=password))
+        extra = next(d for d in alice("/settings/devices") if not d["current"])
+        alice("/settings/devices/revoke", dict(id=extra["id"]))
+        device("/me", status=401)
         group = alice("/rooms", dict(type="group", title="Group", members=["bob"]))["id"]
         members = alice(f"/rooms/{group}/members")
         assert {m["name"] for m in members if m["owner"]} == {"alice"}
         topic = alice(f"/rooms/{group}/topics", dict(title="Topic"))["id"]
         bob(f"/rooms/{topic}/messages", message("topic"))
         assert alice(f"/rooms/{topic}/messages")[0]["sender"] == "bob"
+        members_path = f"/rooms/{group}/members"
+        alice(members_path, dict(username="bob", operation="silence"))
+        bob(f"/rooms/{topic}/messages", message("silenced"), 403)
+        alice(members_path, dict(username="bob", operation="unsilence"))
+        alice(members_path, dict(username="bob", operation="promote"))
+        assert next(m for m in alice(members_path) if m["name"] == "bob")["administrator"]
+        alice(members_path, dict(username="bob", operation="demote"))
         channel = alice("/channels", dict(title="News"))["id"]
         bob(f"/channels/{channel}/subscription", dict(subscribed=True))
         news = f"/rooms/{channel}/messages"
@@ -132,6 +162,22 @@ def run(directory):
         root = bob(thread)["rootSequence"]
         bob(f"/rooms/{group}/messages", message("comment", replyTo=root))
         assert alice(thread)["messages"][-1]["text"] == "comment"
+        bob(thread + "/follow", dict(following=True), method="PUT")
+        assert bob(thread)["following"]
+        alice(f"/channels/{channel}/posts/1/discussion", dict(open=False), method="PUT")
+        assert bob(thread)["closed"]
+        bob(f"/rooms/{group}/messages", message("closed", replyTo=root), 403)
+        alice(f"/channels/{channel}/posts/1/discussion", dict(open=True), method="PUT")
+        admin = f"/channels/{channel}/admins/bob"
+        profile = f"/channels/{channel}/profile"
+        update = dict(title="Weekly news", signPosts=True)
+        bob(profile, update, 403, method="PUT")
+        alice(admin, dict(rights=16), method="PUT")
+        bob(profile, update, method="PUT")
+        assert next(r for r in bob("/rooms") if r["id"] == channel)["title"] == "Weekly news"
+        bob(news, message("still denied"), 403)
+        alice(admin, dict(rights=0), method="PUT")
+        bob(profile, update, 403, method="PUT")
         bob("/logout", {})
         bob(path, status=401)
     with server(directory, invite) as url:
@@ -141,7 +187,7 @@ def run(directory):
     with contextlib.closing(sqlite3.connect(directory / "chat.db")) as db:
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
-    print("PASS accounts, friends, permissions, messaging, files, groups, topics, channels, comments and restart")
+    print("PASS accounts, scope, devices, folders, friends, messaging, files, moderation, channels, comments and restart")
 
 
 if __name__ == "__main__":

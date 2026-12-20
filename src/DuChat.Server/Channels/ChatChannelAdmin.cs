@@ -181,7 +181,9 @@ sealed partial class ChatStore
         await using var command = Command(db, tx, """
             SELECT rights FROM chat_channel_admins WHERE room_id=@room AND user_id=@user FOR SHARE
             """, ("room", room), ("user", user));
-        return await command.ExecuteScalarAsync() is int rights && (((ChannelRights)rights & right) == right);
+        // MySQL returns Int32 here, SQLite returns Int64.
+        var value = await command.ExecuteScalarAsync();
+        return value is not null and not DBNull && ((ChannelRights)Convert.ToInt32(value) & right) == right;
     }
 
     public async Task<ChannelAdmin[]?> ChannelAdmins(string room, string user)

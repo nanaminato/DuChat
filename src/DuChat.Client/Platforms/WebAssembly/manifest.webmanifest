@@ -1,0 +1,10 @@
+{
+  "background_color": "#ffffff",
+  "description": "DuChat",
+  "display": "standalone",
+  "name": "DuChat",
+  "short_name": "DuChat",
+  "start_url": "/chat",
+  "theme_color": "#ffffff",
+  "scope": "/"
+}

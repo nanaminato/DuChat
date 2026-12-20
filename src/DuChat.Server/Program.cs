@@ -83,8 +83,50 @@ app.Use(async (ctx, next) =>
 });
 app.UseAuthentication();
 app.UseAuthorization();
+// A second browser tab can change the same-origin cookie while the first tab has unsent messages.
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/api/chat") &&
+        ctx.Request.Headers.TryGetValue("X-DuChat-Account", out var expected) &&
+        !string.Equals(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier),expected.ToString(),StringComparison.Ordinal))
+    {
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
+    }
+    await next();
+});
 var client = new PhysicalFileProvider(Path.GetFullPath(Required("Chat:Client")));
-app.UseStaticFiles(new StaticFileOptions { FileProvider = client });
+var types = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+types.Mappings[".wasm"] = "application/wasm";
+types.Mappings[".mjs"] = "text/javascript";
+types.Mappings[".dat"] = "application/octet-stream";
+types.Mappings[".blat"] = "application/octet-stream";
+types.Mappings[".webmanifest"] = "application/manifest+json";
+types.Mappings[".ttf"] = "font/ttf";
+types.Mappings[".manifest"] = "application/json";
+// Only serve precompressed siblings of public, known static assets from the selected web root.
+app.Use(async (ctx,next) =>
+{
+    var path = ctx.Request.Path.Value;
+    if (path != null && (HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method)) &&
+        Path.GetExtension(path) is ".js" or ".wasm" or ".ttf" or ".css" or ".dat" or ".mjs" &&
+        types.TryGetContentType(path,out var mime) && client.GetFileInfo(path).Exists)
+    {
+        ctx.Response.Headers.Vary = "Accept-Encoding";
+        var accepted = ctx.Request.GetTypedHeaders().AcceptEncoding;
+        foreach (var encoding in new[] { "br", "gzip" })
+        {
+            if (accepted?.Any(e => e.Value.Equals(encoding,StringComparison.OrdinalIgnoreCase) && e.Quality != 0) != true) continue;
+            var compressed = client.GetFileInfo(path + (encoding=="br" ? ".br" : ".gz"));
+            if (!compressed.Exists || compressed.PhysicalPath is null) continue;
+            ctx.Response.Headers.ContentEncoding = encoding;
+            await Results.File(compressed.PhysicalPath,mime,lastModified:compressed.LastModified).ExecuteAsync(ctx);
+            return;
+        }
+    }
+    await next();
+});
+app.UseStaticFiles(new StaticFileOptions { FileProvider = client, ContentTypeProvider = types });
 app.MapGet("/", () => Results.Redirect("/chat"));
 app.MapGet("/chat", () => Results.File(client.GetFileInfo("index.html").PhysicalPath!, "text/html; charset=utf-8"));
 app.MapHub<ChatHub>("/hubs/chat", options => options.CloseOnAuthenticationExpiration = true).RequireAuthorization();
@@ -116,7 +158,7 @@ api.MapPost("/login", async (Login body, PasswordHasher<Account> hash, HttpConte
     return Results.Ok(new { account.Name });
 });
 var secured = api.MapGroup("").RequireAuthorization();
-secured.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { name = user.Identity!.Name }));
+secured.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { id = Id(user), name = user.Identity!.Name }));
 secured.MapPost("/logout", async (HttpContext ctx, ChatConnections sockets) =>
 {
     sockets.Abort(await store.RevokeDevices(Id(ctx.User), ChatSettingsEndpoints.Device(ctx.User)));

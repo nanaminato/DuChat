@@ -1,0 +1,27 @@
+<Page x:Class="DuChat.Client.MainPage"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:utu="using:Uno.Toolkit.UI">
+ <Grid x:Name="Safe" utu:SafeArea.Insets="All">
+   <Grid x:Name="Shell">
+     <Grid.ColumnDefinitions>
+       <ColumnDefinition x:Name="Sidebar" Width="330"/>
+       <ColumnDefinition Width="*"/>
+     </Grid.ColumnDefinitions>
+     <Grid x:Name="Rail" BorderThickness="0,0,1,0"/>
+     <Grid x:Name="Conversation" Grid.Column="1">
+       <Canvas x:Name="Wallpaper" IsHitTestVisible="False" />
+       <Grid x:Name="Chat"/>
+     </Grid>
+   </Grid>
+   <Grid x:Name="Access" Visibility="Collapsed"/>
+   <Grid x:Name="Overlay" Visibility="Collapsed">
+     <Button x:Name="Scrim" Background="#500D2033" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" CornerRadius="0" BorderThickness="0"/>
+     <Grid x:Name="Sheet" MaxWidth="440" HorizontalAlignment="Right"/>
+   </Grid>
+   <Border x:Name="Banner" Visibility="Collapsed" IsHitTestVisible="False" HorizontalAlignment="Center"
+           CornerRadius="18" VerticalAlignment="Bottom" Padding="18,10" Margin="12,12,12,74" Background="#E9243B50">
+      <TextBlock x:Name="Notice" Foreground="White" TextWrapping="Wrap" MaxWidth="480"/>
+   </Border>
+ </Grid>
+</Page>

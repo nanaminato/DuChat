@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "DuChat (Windows)": {
+      "commandName": "Project",
+      "compatibleTargetFramework": "desktop"
+    }
+  }
+}
