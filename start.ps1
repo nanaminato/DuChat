@@ -2,25 +2,15 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1, 65535)][int]$Port = 5190,
-    [switch]$LegacyWeb,
     [switch]$SkipBuild
 )
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-    $web = Join-Path $PSScriptRoot 'src/DuChat.Web'
     $app = Join-Path $PSScriptRoot 'data/server/DuChat.Server.dll'
-    $client = if ($LegacyWeb) { Join-Path $web 'dist/duchat-web/browser' } else { Join-Path $PSScriptRoot 'data/web/wwwroot' }
+    $client = Join-Path $PSScriptRoot 'data/web/wwwroot'
     if (!$SkipBuild) {
-        if ($LegacyWeb) {
-            if (!(Test-Path "$web/node_modules/@angular/cli/bin/ng.js")) {
-                npm --prefix $web ci --no-audit --no-fund
-                if ($LASTEXITCODE) { throw 'npm ci failed' }
-            }
-            npm --prefix $web run build
-        } else {
-            dotnet publish src/DuChat.Client -f net11.0-browserwasm -c Release -o data/web
-        }
+        dotnet publish src/DuChat.Client -f net11.0-browserwasm -c Release -o data/web
         if ($LASTEXITCODE) { throw 'Web build failed' }
         dotnet publish src/DuChat.Server -c Release -o data/server
         if ($LASTEXITCODE) { throw 'Server build failed' }

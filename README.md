@@ -7,7 +7,7 @@ DuChat 是可自托管的即时通讯应用。[共享客户端](src/DuChat.Clien
 - 回复、转发、收藏、搜索、编辑、删除、置顶、图片与文件。每条消息可有一个非空附件，上限 5 MiB。
 - 文件夹、归档、静音、简体中文、繁体中文、英语、日语、西班牙语，以及七套明暗主题、强调色和聊天背景。
 
-见[界面设计与迁移说明](docs/uno-design.md)。旧 Angular 和 Kotlin 客户端保留用于回归与回退。
+界面设计和各平台的实现说明见[客户端设计](docs/uno-design.md)。
 
 ## 个人模式与标准模式
 
@@ -85,11 +85,10 @@ dotnet workload install wasm-tools android
 pwsh -File ./start.ps1
 ```
 
-脚本将网页发布到 `data/web/wwwroot`，将服务器发布到 `data/server`，只监听本机。打开 [DuChat](http://127.0.0.1:5190/chat)，使用终端显示的邀请码注册。另一个账号请使用独立浏览器配置文件或隐私窗口。已有账号可直接登录。账号、聊天记录和附件仍在 `data/chat.db`，会话密钥仍在 `data/keys`。请限制这些目录的访问权限。
+脚本通过 `dotnet publish` 将 Uno WebAssembly 客户端发布到 `data/web/wwwroot`，将服务器发布到 `data/server`，只监听本机。打开 [DuChat](http://127.0.0.1:5190/chat)，使用终端显示的邀请码注册。另一个账号请使用独立浏览器配置文件或隐私窗口。已有账号可直接登录。账号、聊天记录和附件仍在 `data/chat.db`，会话密钥仍在 `data/keys`。请限制这些目录的访问权限。
 
 - 按 Ctrl+C 停止。重新构建前先停止正在使用同一发布目录的实例。仅重启可加 `-SkipBuild`。端口冲突可加 `-Port 5191`。同一 SQLite 数据库请只运行一个实例。
 - 启动时默认生成新邀请码。若要保持不变，请事先设置 `Chat__Invite`。勿将控制台输出或邀请码提交到仓库。
-- 回退网页使用 `pwsh -File ./start.ps1 -LegacyWeb`，需要 Node.js 24 和 npm。旧版 Android 项目在 `src/DuChat.Android`。
 
 ## Windows 与 Android
 
@@ -108,7 +107,7 @@ adb -s emulator-5554 reverse tcp:5190 tcp:5190
 adb -s emulator-5554 install -r src/DuChat.Client/bin/Debug/net11.0-android/dev.duchat.client-Signed.apk
 ```
 
-包名 `dev.duchat.client` 与旧客户端分开，可并存。新版需要重新登录。服务端保存的记录和设置继续可用。旧包内的设备凭据、草稿与未发送附件不会自动迁移，卸载前请确认已发出。
+Android 包名为 `dev.duchat.client`。从其他包名的早期版本迁移时，请先发送草稿和待发附件，再登录当前客户端。服务端记录和设置仍然可用。
 
 ## 手动部署
 

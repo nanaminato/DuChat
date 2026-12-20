@@ -1,4 +1,0 @@
-:host { display: block; }
-/* The chat shell tokens, layout and shared primitives live in chat-ui.css so
-   the split sidebar, thread, message and panel components share one design. */
-.chat-shell { isolation: isolate; }
