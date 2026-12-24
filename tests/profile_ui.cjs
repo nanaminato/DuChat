@@ -34,7 +34,7 @@ async function run(browser) {
     await page.goto(url + '/chat');
     await ready;
     await wait(1050);
-    const history = page.waitForResponse(r => r.url().startsWith(room + '/messages'));
+    const history = page.waitForResponse(r => r.url().startsWith(room + '/changes'));
     await click(115, 85);
     await history;
     await settle();
@@ -79,7 +79,7 @@ async function run(browser) {
     await click(337, 322);
     assert.deepEqual((await unmuted).request().postDataJSON(), { key: 'muted', value: false });
     await click(105, 628); // common groups
-    const group = page.waitForResponse(r => r.url().includes('/messages') && !r.url().startsWith(room), { timeout: 9000 });
+    const group = page.waitForResponse(r => r.url().includes('/changes') && !r.url().startsWith(room), { timeout: 9000 });
     await click(105, 87);
     assert.ok((await group).ok());
     assert.deepEqual(errors, []);

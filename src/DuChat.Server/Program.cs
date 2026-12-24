@@ -48,13 +48,22 @@ builder.Services.AddSingleton<ChatConnections>();
 builder.Services.AddSingleton<PasswordHasher<Account>>();
 var fcmProject = config["ChatFcm:ProjectId"]?.Trim();
 if (string.IsNullOrEmpty(fcmProject)) fcmProject = null;
+var storage = Path.GetFullPath(config["Chat:Storage"] ?? Path.Combine(keyDirectory.FullName, "..", "storage"));
+var relative = Path.GetRelativePath(Path.GetFullPath(Required("Chat:Client")), storage);
+if (!Path.IsPathRooted(relative) && !relative.StartsWith(".." + Path.DirectorySeparatorChar) && relative != "..")
+    throw new InvalidOperationException("Chat:Storage must be outside Chat:Client.");
 var store = new ChatStore(builder.Configuration.GetConnectionString("Chat") ?? throw new InvalidOperationException("Set ConnectionStrings__Chat"),
-    fcmProject is not null, config["ChatDatabase:Provider"] ?? "MySql");
+    fcmProject is not null, config["ChatDatabase:Provider"] ?? "MySql", storage);
 await store.Initialize();
 await store.InitializeChannelAdministration();
 await store.InitializeGroupModeration();
-await store.InitializeChannelDiscussions();
+
 builder.Services.AddSingleton(store);
+builder.Services.AddSingleton<MediaEncoder>();
+builder.Services.AddSingleton<VideoTranscoder>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<VideoTranscoder>());
+builder.Services.AddSingleton<Thumbnails>();
+builder.Services.AddHostedService<StorageMaintenance>();
 var pushIdentity = ChatPush.LoadIdentity(config["ChatPush:KeyFile"] ?? Path.Combine(keyDirectory.FullName, "web-push.json"));
 builder.Services.AddHostedService(sp => new ChatPush(store, pushIdentity,
     config["ChatPush:Subject"] ?? "mailto:chat-admin@example.invalid", sp.GetRequiredService<ILogger<ChatPush>>()));
@@ -158,7 +167,7 @@ api.MapPost("/login", async (Login body, PasswordHasher<Account> hash, HttpConte
     return Results.Ok(new { account.Name });
 });
 var secured = api.MapGroup("").RequireAuthorization();
-secured.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { id = Id(user), name = user.Identity!.Name, messageLibrary = true, chatActions = true, dialogTools = true, peopleSearch = true, roomInfo = true, spaceProfiles = true, extendedChat = true }));
+secured.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { id = Id(user), name = user.Identity!.Name, messageLibrary = true, chatActions = true, dialogTools = true, peopleSearch = true, roomInfo = true, spaceProfiles = true, extendedChat = true, storageVersion = 2 }));
 secured.MapPost("/logout", async (HttpContext ctx, ChatConnections sockets) =>
 {
     sockets.Abort(await store.RevokeDevices(Id(ctx.User), ChatSettingsEndpoints.Device(ctx.User)));

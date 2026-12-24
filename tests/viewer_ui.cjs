@@ -62,7 +62,15 @@ async function run(browser) {
         }
         await post('login',{name:'viewer',password});
         await post('rooms/'+room+'/read',{sequence:3});
-        const ready=page.waitForResponse(r=>r.url().includes('/messages')&&r.ok());
+        const thumbnails = new Set();
+        const ranges = [];
+        const originals = [];
+        page.on('response', r => {
+            if (r.url().endsWith('/thumbnail') && r.ok()) thumbnails.add(r.url());
+            if (r.url().includes('/live/stream/') && r.status() === 206) ranges.push(r.request().headers().range);
+            if (r.url().endsWith('/attachment')) originals.push(r.url());
+        });
+        const ready=page.waitForResponse(r=>r.url().includes('/changes')&&r.ok());
         await page.goto(url+'/chat?room='+room);
         await ready;await page.waitForTimeout(900);
         await shot('before-viewer');
@@ -70,6 +78,10 @@ async function run(browser) {
         const frame=page.frameLocator('iframe[data-duchat-viewer]');
         const wait=async selector=>frame.locator(selector).waitFor({state:'visible',timeout:8500});
         await wait('#transport');
+        assert.equal(originals.length,0,'viewer must not prefetch the original video');
+        assert.ok(ranges.some(value => value?.startsWith('bytes=')));
+        assert.ok(thumbnails.size>=2,'expected image and video previews');
+        assert.ok(await frame.locator('video').evaluate(v=>v.src.includes('/live/stream/')));
         assert.equal(await frame.locator('#count').textContent(),'3 / 3');
         await shot('video');
         await frame.locator('video').evaluate(v=>v.play());

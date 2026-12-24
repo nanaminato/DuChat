@@ -96,6 +96,7 @@ sealed partial class ChatStore
             """, ("group", group), ("root", root), ("client", Guid.NewGuid().ToString()),
             ("channel", channel), ("post", post));
         await insert.ExecuteNonQueryAsync();
+        await RecordEvent(db, tx, group, root, "created");
         return new(group, await MessageRecipients(db, tx, group));
     }
 
@@ -123,16 +124,17 @@ sealed partial class ChatStore
         if (await locate.ExecuteScalarAsync() is not string group) return null;
         await using var groupLock = Command(db, tx, "SELECT id FROM chat_rooms WHERE id=@group FOR UPDATE", ("group", group));
         await groupLock.ExecuteScalarAsync();
+        await using var root = Command(db, tx, "SELECT root_seq FROM chat_channel_threads WHERE channel_id=@channel AND post_seq=@post",
+            ("channel", channel), ("post", post));
+        long seq = Convert.ToInt64(await root.ExecuteScalarAsync());
         await using var update = Command(db, tx, """
-            UPDATE chat_channel_threads t
-            JOIN chat_messages msg ON msg.room_id=t.group_id AND msg.seq=t.root_seq
-            JOIN chat_rooms g ON g.id=t.group_id
-            SET msg.body=@body,msg.edited=NOT @deleted,msg.deleted=@deleted,
-                t.closed=(t.closed OR @deleted),g.revision=g.revision+1,
-                g.pinned_message=IF(@deleted AND g.pinned_message=t.root_seq,NULL,g.pinned_message)
-            WHERE t.channel_id=@channel AND t.post_seq=@post
-            """, ("channel", channel), ("post", post), ("body", text ?? ""), ("deleted", text is null));
+            UPDATE chat_messages SET body=@body,edited=NOT @deleted,deleted=@deleted WHERE room_id=@group AND seq=@seq;
+            UPDATE chat_channel_threads SET closed=(closed OR @deleted) WHERE channel_id=@channel AND post_seq=@post;
+            UPDATE chat_rooms SET revision=revision+1,pinned_message=IF(@deleted AND pinned_message=@seq,NULL,pinned_message)
+                WHERE id=@group;
+            """, ("channel", channel), ("post", post), ("body", text ?? ""), ("deleted", text is null), ("group", group), ("seq", seq));
         await update.ExecuteNonQueryAsync();
+        await RecordEvent(db, tx, group, seq, text is null ? "deleted" : "edited");
         return new(group, await MessageRecipients(db, tx, group));
     }
 

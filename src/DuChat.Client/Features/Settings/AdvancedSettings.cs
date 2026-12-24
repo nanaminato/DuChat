@@ -34,19 +34,19 @@ public sealed partial class MainPage
         return !prefs.Flag("powerSave") && !prefs.Flag("manualPhoto." + kind);
     }
 
-    private Task CacheSettings()
+    private async Task CacheSettings()
     {
         var box = SettingsPage(T("ManageCache"), Advanced);
         GroupLabel(box, T("Storage"));
         ValueRow(box, T("MediaCache"), pictures.Count.ToString());
-        if (!OperatingSystem.IsBrowser()) ValueRow(box, T("OfflineHistory"), snapshots.Count.ToString());
+        ValueRow(box, T("OfflineHistory"), (await snapshots.Count()).ToString());
         HelpText(box, T("CacheHelp"));
         box.Children.Add(MenuItem("\uE74D", T("ClearCache"), () => Ask(T("ClearCache") + "?", async () =>
         {
             var account = scope;
-            if (!OperatingSystem.IsBrowser()) await HistoryCache.Delete(account);
+            await snapshots.Clear();
             if (scope != account || !signedIn) return;
-            snapshots.Clear();
+
             ClearPictures();
             await CacheSettings();
         }), danger: true));
@@ -59,7 +59,6 @@ public sealed partial class MainPage
             if (globalSearch) DrawList();
             await CacheSettings();
         }));
-        return Task.CompletedTask;
     }
 
     private Task PowerSettings() => PowerOptions(Settings);

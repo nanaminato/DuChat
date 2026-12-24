@@ -3,4 +3,6 @@
   <Project Path="src/DuChat.Client/DuChat.Client.csproj" />
   <Project Path="src/DuChat.Personal/DuChat.Personal.csproj" />
   <Project Path="tests/DuChat.Personal.Tests/DuChat.Personal.Tests.csproj" />
+  <Project Path="tests/DuChat.Storage.Tests/DuChat.Storage.Tests.csproj" />
+  <Project Path="tests/DuChat.Media.Tests/DuChat.Media.Tests.csproj" />
 </Solution>

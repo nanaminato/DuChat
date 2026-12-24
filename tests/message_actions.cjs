@@ -25,7 +25,7 @@ async function run(browser) {
     await page.goto(origin + '/chat');
     await ready;
     await page.waitForTimeout(1000);
-    const history = response('rooms/' + room + '/messages');
+    const history = response('rooms/' + room + '/changes');
     await click(126, 88);
     await history;
     await click(350, 722, 'right');
@@ -68,8 +68,8 @@ async function run(browser) {
       } });
     });
     let uploads = 0;
-    page.on('request', r => { if (r.url() === api + 'attachments') uploads++; });
-    const reopen = response('rooms/' + room + '/messages');
+    page.on('request', r => { if (r.url().startsWith(api + 'uploads/') && r.method() === 'PUT') uploads++; });
+    const reopen = page.waitForResponse(r => r.url().startsWith(api + 'rooms/' + room + '/changes?after='));
     await click(126, 88);
     await reopen;
     const startVoice = async () => {

@@ -23,14 +23,14 @@ sealed partial class ChatStore
     }
 
     // One aggregate query per history page. Never expose which other users reacted.
-    private static async Task LoadReactions(DbConnection db, string room, string user, List<ChatMessage> items)
+    private static async Task LoadReactions(DbConnection db, string room, string user, List<ChatMessage> items, DbTransaction? tx = null)
     {
-        await using var query = Command(db, null, """
+        await using var query = Command(db, tx, $"""
             SELECT seq,symbol,COUNT(*),MAX(CASE WHEN user_id=@user THEN 1 ELSE 0 END)
-            FROM chat_reactions WHERE room_id=@room AND seq BETWEEN @first AND @last
+            FROM chat_reactions WHERE room_id=@room AND seq IN ({string.Join(",", items.Select(m => m.Sequence))})
               AND EXISTS (SELECT 1 FROM chat_members WHERE room_id=@room AND user_id=@user)
             GROUP BY seq,symbol ORDER BY seq,COUNT(*) DESC,symbol
-            """, ("user", user), ("room", room), ("first", items[0].Sequence), ("last", items[^1].Sequence));
+            """, ("user", user), ("room", room));
         await using var reader = await query.ExecuteReaderAsync();
         var counts = new Dictionary<long, List<ReactionCount>>();
         while (await reader.ReadAsync())
@@ -72,6 +72,7 @@ sealed partial class ChatStore
             UPDATE chat_rooms SET revision=revision+1 WHERE id=@room;
             """, ("room", room), ("seq", seq), ("user", user), ("symbol", symbol));
         await change.ExecuteNonQueryAsync();
+        await RecordEvent(db, tx, room, seq, "reaction");
         await tx.CommitAsync();
         return recipients;
     }

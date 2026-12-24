@@ -8,7 +8,7 @@ sealed record SpacePhoto(byte[]? Picture);
 sealed partial class ChatStore
 {
     // Upgrade only legacy generic attachments. Read bounded prefixes once, never the full library.
-    private static async Task UpgradeVideoTypes(DbConnection db)
+    private async Task UpgradeVideoTypes(DbConnection db)
     {
         await using var create = Command(db, null, "CREATE TABLE IF NOT EXISTS chat_upgrades (name VARCHAR(64) PRIMARY KEY);");
         await create.ExecuteNonQueryAsync();
@@ -19,12 +19,12 @@ sealed partial class ChatStore
         {
             var batch = new List<(string Id, string Mime)>();
             await using var query = Command(db, null, """
-                SELECT id,SUBSTR(content,1,256) FROM chat_attachments
+                SELECT id,object_key FROM chat_attachments
                 WHERE mime='application/octet-stream' AND id>@cursor ORDER BY id LIMIT 250
                 """, ("cursor", cursor));
             await using (var reader = await query.ExecuteReaderAsync())
                 while (await reader.ReadAsync())
-                    batch.Add((reader.GetString(0), ChatFeatureEndpoints.Mime(reader.GetFieldValue<byte[]>(1))));
+                    batch.Add((reader.GetString(0), await DetectMime(ObjectPath(reader.GetString(1)))));
             if (batch.Count == 0) break;
             foreach (var item in batch.Where(i => i.Mime.StartsWith("video/")))
             {

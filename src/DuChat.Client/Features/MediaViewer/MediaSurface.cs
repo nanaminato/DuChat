@@ -49,13 +49,15 @@ internal sealed partial class MediaSurface
             ? new[] { "Cancel", "SetAvatar", "MirrorAvatar", "MediaRotate", "ResetZoom", "AvatarZoom", "CropAvatar" }
             : new[] { "Close", "Download", "GoMessage", "Forward", "ZoomIn", "ZoomOut", "ResetZoom",
             "Retry", "MediaPrevious", "MediaNext", "MediaFull", "MediaRestore", "MediaPlay", "MediaPause",
-            "MediaMute", "MediaVolume", "MediaSpeed", "MediaPosition", "MediaOpenError", "MediaRotate" })
+            "MediaMute", "MediaVolume", "MediaSpeed", "MediaPosition", "MediaOpenError", "MediaRotate", "MediaPreparing" })
             words[key] = T(key);
         var config = Obj(("language", Locale), ("words", words), ("fullscreen", full),
             ("reduce", preferences.Flag("reduceMotion") || preferences.Flag("powerSave")),
             ("platform", OperatingSystem.IsBrowser() ? "web" : OperatingSystem.IsAndroid() ? "android" : "desktop"));
         string page = crop ? "crop" : "viewer";
-        return Resource(page + ".html").Replace("/*STYLE*/", Resource(page + ".css"))
+        var mediaOrigin = OperatingSystem.IsBrowser() ? new Uri(Device.Origin).GetLeftPart(UriPartial.Authority) : "http://127.0.0.1:*";
+        return Resource(page + ".html").Replace("media-src blob:;", "media-src blob: " + mediaOrigin + ";")
+            .Replace("/*STYLE*/", Resource(page + ".css"))
             .Replace("/*SCRIPT*/", Resource(page + ".js")).Replace("/*CONFIG*/", config.ToJsonString());
     }
 
@@ -136,6 +138,20 @@ internal sealed partial class MediaSurface
             initialized.TrySetResult();
         }
         Command?.Invoke(command);
+    }
+
+    private VideoStream? playback;
+    public void StopVideo()
+    {
+        playback?.Dispose();
+        playback = null;
+    }
+
+    public Task StreamVideo(int id, string mime, VideoStream stream)
+    {
+        StopVideo();
+        playback = stream;
+        return Send(Obj(("action", "loaded"), ("id", id), ("mime", mime), ("url", stream.Url)));
     }
 
     public Task Send(JsonObject data)
@@ -219,6 +235,7 @@ internal sealed partial class MediaSurface
     {
         if (closed) return;
         closed = true;
+        StopVideo();
         initialized.TrySetResult();
         Command = null;
 #if __WASM__

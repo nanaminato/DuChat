@@ -81,7 +81,8 @@ public sealed partial class MainPage
         {
             var id = item.Id();
             if (messages.Any(m => m.Str("clientId") == id)) continue;
-            var note = item.Flag("failed") ? T("FailedRetry") : T("Pending");
+            var note = item.Flag("failed") ? T("FailedRetry") : item.Flag("paused") ? T("ResumeTransfer") :
+                item.Num("size") > 0 ? T("Pending") + " · " + item.Num("progress") + "%" : T("Pending");
             var waiting = Tap(Stack(3, Label(item.Str("text") + item.Str("name"), 15, Ink, wrap: true), Label(note, 12, Danger)),
                 () => Pending(item), 14, 8, Paper, 16);
             waiting.MaxWidth = Math.Max(190, ChatWidth * .74);

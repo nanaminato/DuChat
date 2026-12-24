@@ -52,7 +52,9 @@ public sealed partial class MainPage
     {
         var icon = Box(Glyph("\uE896", "FFFFFF", 19), Accent, 21, 10, 10);
         icon.Width = icon.Height = 40;
-        var lines = Stack(2, Label(name, 14, Link, true), Label(Math.Ceiling(size / 1024d) + " KB", 12, Soft));
+        string length = size >= 1L << 30 ? $"{size / 1073741824d:0.##} GiB"
+            : size >= 1 << 20 ? $"{size / 1048576d:0.##} MiB" : $"{Math.Ceiling(size / 1024d)} KiB";
+        var lines = Stack(2, Label(name, 14, Link, true), Label(length, 12, Soft));
         var card = Row(1, icon, lines);
         card.ColumnSpacing = 10;
         return card;

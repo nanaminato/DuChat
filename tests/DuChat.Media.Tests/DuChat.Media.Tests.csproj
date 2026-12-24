@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/DuChat.Client/Features/Media/PreviewCache.cs" Link="PreviewCache.cs" />
+    <Compile Include="../../src/DuChat.Client/Features/MediaViewer/VideoStream.cs" Link="VideoStream.cs" />
   </ItemGroup>
 </Project>

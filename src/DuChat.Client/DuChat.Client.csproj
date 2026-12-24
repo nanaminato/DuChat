@@ -29,6 +29,7 @@
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' != 'net11.0-browserwasm'">
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <Compile Include="../DuChat.Personal/*.cs" Link="Personal/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-desktop'">
@@ -38,6 +39,14 @@
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-android'">
     <PackageReference Include="Xamarin.Firebase.Messaging" Version="126.0.2" />
     <GoogleServicesJson Include="google-services.json" Condition="Exists('google-services.json')" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(DuChatDeviceTest)' == 'true' and '$(TargetFramework)' == 'net11.0-android'">
+    <ApplicationId>dev.duchat.transfercheck</ApplicationId>
+    <ApplicationTitle>DuChat Test</ApplicationTitle>
+    <DefineConstants>$(DefineConstants);DUCHAT_DEVICE_TEST</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(DuChatDeviceTest)' == 'true' and '$(TargetFramework)' == 'net11.0-android'">
+    <Compile Include="../../tests/AndroidTransfer.cs" Link="AndroidTransfer.cs" />
   </ItemGroup>
   <Target Name="ExcludePersonalDebugSymbols" AfterTargets="ComputeFilesToPublish"
           Condition="'$(TargetFramework)' == 'net11.0-desktop' and '$(DuChatCompact)' == 'true'">

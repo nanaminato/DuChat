@@ -40,6 +40,9 @@ public partial class App : Application
 #endif
         Host.Activate();
         Host.SetWindowIcon();
+#if DUCHAT_DEVICE_TEST
+        await MediaSurface.RunDeviceTest();
+#endif
     }
 
     public static void InitializeLogging() { }

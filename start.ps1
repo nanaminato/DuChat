@@ -28,6 +28,10 @@ try {
     $settings['Chat__Url'] = "http://127.0.0.1:$Port"
     $settings['Chat__Client'] = $client
     $settings['Chat__Keys'] = Join-Path $data 'keys'
+    if (!$env:Chat__FFmpeg) {
+        $binary = Get-ChildItem -LiteralPath (Join-Path $data 'ffmpeg-runtime/imageio_ffmpeg/binaries') -Filter 'ffmpeg*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($binary) { $settings['Chat__FFmpeg'] = $binary.FullName }
+    }
     $settings['ChatDatabase__Provider'] = 'Sqlite'
     $settings['ConnectionStrings__Chat'] = 'Data Source="' + (Join-Path $data 'chat.db') + '"'
     $settings['Chat__Invite'] = if ($env:Chat__Invite) { $env:Chat__Invite } else {

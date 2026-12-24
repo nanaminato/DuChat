@@ -63,15 +63,15 @@ public sealed partial class MainPage
         DrawRoom();
         if (Room == null) return;
         if (followInfo && Room is { } target) _ = Run(() => Details(target));
-        var expected = request;
-        try { await Fetch(); }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        int expected = request;
+        var cached = await snapshots.Page(id, at == 0 ? long.MaxValue : at + 1);
+        if (expected != request || selected != id) return;
+        if (cached.Count != 0 && !locateUnread)
         {
-            if (expected + 1 != request || selected != id) return;
-            messages = snapshots.Messages(id).Where(m => at == 0 || m.Seq() <= at).ToList();
+            messages = cached;
             DrawMessages();
-            Toast(T("OfflineLocalHistory"));
         }
+        await Fetch();
     }
 
     private async Task Comments(JsonObject room, long seq)
@@ -91,8 +91,5 @@ public sealed partial class MainPage
         await Mark();
     }
 
-    private void PurgeHistory()
-    {
-        if (snapshots.Purge(rooms)) _ = Run(snapshots.Save);
-    }
+
 }

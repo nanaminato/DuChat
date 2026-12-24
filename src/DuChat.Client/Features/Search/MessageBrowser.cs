@@ -141,16 +141,16 @@ public sealed partial class MainPage
             string Utc(DateTime value) => Escape(value.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             query += "&start=" + Utc(local.Date) + "&end=" + Utc(local.Date.AddDays(1));
         }
-        try { hits = await source.Call(query); }
+        try
+        {
+            if (offlineStart && kind == "") throw new HttpRequestException();
+            hits = await source.Call(query);
+        }
         catch (Exception ex) when (kind == "" && ex is (HttpRequestException or TaskCanceledException))
         {
             if (source != api) return;
             panel.Children.Add(Head(T("SearchOffline")));
-            var rows = snapshots.Messages(room)
-                .Where(m => !m.Flag("deleted") && Summary(m).Contains(term, StringComparison.OrdinalIgnoreCase))
-                .Where(m => day == null || DateTimeOffset.TryParse(m.Str("sentAt"), out var at) && at.LocalDateTime.Date == day)
-                .OrderByDescending(m => m.Str("sentAt")).Skip(offset).Take(50);
-            hits = new JsonArray(rows.Select(m => m.DeepClone()).ToArray());
+            hits = await snapshots.Search(room == "" ? rooms.Rows().Select(r => r.Id()).ToArray() : [room], term, day, offset);
         }
         if (source != api || !signedIn) return;
         if (panel == inlineHits && kind == "" && hits.Rows().Any()) panel.Children.Add(Head(T("SearchMessages")));
@@ -172,6 +172,15 @@ public sealed partial class MainPage
             row.ColumnSpacing = 10;
             if (hit["attachment"] is JsonObject file)
             {
+                if (kind == "video")
+                {
+                    var poster = VideoPoster(hit, true);
+                    poster.Width = 68;
+                    poster.Height = 44;
+                    row.Children.Remove(body);
+                    row = Row(1, poster, body);
+                    row.ColumnSpacing = 10;
+                }
                 if (kind is "files" or "voice" or "video")
                 {
                     summary.Text = kind == "voice" ? T("VoiceNote") + "  " + Duration((file.Num("size") - VoiceClip.Header) / (VoiceClip.Rate * 2d)) : file.Str("name");

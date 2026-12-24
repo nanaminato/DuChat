@@ -49,7 +49,7 @@ internal static partial class Device
     [JSImport("save","duchat")] internal static partial Task Save(string key, string value);
     [JSImport("push","duchat")] internal static partial Task<string> Push(string key);
 #else
-    private static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DuChat", "v1");
+    internal static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DuChat", "v1");
     public static FileStream LockPersonal()
     {
         Directory.CreateDirectory(Root);
@@ -80,7 +80,7 @@ internal static partial class Device
         }
         finally { mutex.Release(); }
     }
-    private static byte[] Crypt(byte[] bytes, bool write)
+    internal static byte[] Crypt(byte[] bytes, bool write)
     {
 #if __ANDROID__
         const string alias = "DuChat.local.v1";

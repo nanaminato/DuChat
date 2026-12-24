@@ -96,7 +96,7 @@ public sealed partial class MainPage
                         return;
                     }
                     if (destination != DraftKey || editing != 0 || !CanSend) return;
-                    attachment = (data.Str("name"), Convert.FromBase64String(data.Str("data")));
+                    attachment = DraftFile.FromBytes(data.Str("name"), Convert.FromBase64String(data.Str("data")));
                     data["used"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                     Composer();
                     await Device.Save("stickers" + owner, stickerSet.ToJsonString());

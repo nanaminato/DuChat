@@ -22,7 +22,7 @@ CLIENT = ROOT / "data/web/wwwroot"
 
 
 @contextlib.contextmanager
-def server(directory, invite):
+def server(directory, invite, **settings):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         url = f"http://127.0.0.1:{listener.getsockname()[1]}"
@@ -31,6 +31,12 @@ def server(directory, invite):
                Chat__Client=str(CLIENT), ChatDatabase__Provider="Sqlite",
                ConnectionStrings__Chat=f"Data Source={directory / 'chat.db'}",
                Logging__LogLevel__Default="Error")
+    ffmpeg = next((ROOT / "data/ffmpeg-runtime/imageio_ffmpeg/binaries").glob("ffmpeg*.exe"), None)
+    if os.environ.get("Chat__FFmpeg"):
+        env["Chat__FFmpeg"] = os.environ["Chat__FFmpeg"]
+    elif ffmpeg:
+        env["Chat__FFmpeg"] = str(ffmpeg)
+    env.update(settings)
     with subprocess.Popen(["dotnet", str(SERVER)], env=env, cwd=directory) as process:
         try:
             for _ in range(150):
@@ -54,10 +60,12 @@ def server(directory, invite):
 def client(url):
     browser = build_opener(ProxyHandler({}), HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
-    def call(path, data=None, status=None, mime="application/json", method=None, account=None):
+    def call(path, data=None, status=None, mime="application/json", method=None, account=None, headers=None):
         body = data if isinstance(data, bytes) or data is None else json.dumps(data).encode()
         request = Request(url + "/api/chat" + path, body,
                           {"X-DuChat": "1", "Content-Type": mime}, method=method)
+        for name, value in (headers or {}).items():
+            request.add_header(name, value)
         if account:
             request.add_header("X-DuChat-Account", account)
         try:
@@ -277,6 +285,13 @@ def run(directory):
         assert bob(thread)["closed"]
         bob(f"/rooms/{group}/messages", message("closed", replyTo=root), 403)
         alice(f"/channels/{channel}/posts/1/discussion", dict(open=True), method="PUT")
+        delta = f"/rooms/{group}/changes"
+        checkpoint = bob(delta)["cursor"]
+        alice(news + "/1/edit", dict(text="updated news"))
+        mirrored = bob(delta + "?after=" + str(checkpoint))
+        assert [(m["sequence"], m["text"]) for m in mirrored["messages"]] == [(root, "updated news")]
+        alice(news + "/1/delete", {})
+        assert bob(delta + "?after=" + str(mirrored["cursor"]))["messages"][0]["deleted"]
         admin = f"/channels/{channel}/admins/bob"
         profile = f"/channels/{channel}/profile"
         update = dict(title="Weekly news", signPosts=True)

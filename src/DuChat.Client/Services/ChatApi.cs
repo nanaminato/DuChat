@@ -16,7 +16,7 @@ internal sealed class RequestError(int status, string detail) : Exception(detail
     public int Status { get; } = status;
 }
 
-internal sealed class ChatApi : IAsyncDisposable
+internal sealed partial class ChatApi : IAsyncDisposable
 {
     public Uri Origin { get; }
     private readonly CookieContainer cookies = new();
@@ -149,6 +149,25 @@ internal sealed class ChatApi : IAsyncDisposable
         throw new RequestError((int)response.StatusCode, reason ?? "");
     }
 
+    public async Task<bool> PrepareVideo(string message, CancellationToken ct, Func<Task>? waiting = null)
+    {
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            JsonNode state;
+            try { state = await Call(message + "/prepare", Obj()); }
+            catch (RequestError error) when (error.Status == 404) { return false; }
+            if (!state.Flag("pending")) return state.Flag("converted");
+            if (waiting != null)
+            {
+                ct.ThrowIfCancellationRequested();
+                await waiting();
+                waiting = null;
+            }
+            await Task.Delay(1500, ct);
+        }
+    }
+
     public async Task<JsonNode> Call(string path, JsonNode? body = null, string? method = null)
     {
         using var request = new HttpRequestMessage(new HttpMethod(method ?? (body == null ? "GET" : "POST")), path);
@@ -158,6 +177,11 @@ internal sealed class ChatApi : IAsyncDisposable
         string json = await response.Content.ReadAsStringAsync();
         return string.IsNullOrWhiteSpace(json) ? new JsonObject() : JsonNode.Parse(json) ?? new JsonObject();
     }
+
+#if !__WASM__
+    internal Task<HttpResponseMessage> Video(HttpRequestMessage request, CancellationToken ct) =>
+        http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+#endif
 
     public async Task<byte[]> Bytes(string path, CancellationToken cancellation = default)
     {

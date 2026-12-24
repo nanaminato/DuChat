@@ -12,12 +12,13 @@ internal sealed partial class MediaSurface
     private sealed record Photo(string Url, byte[] Bytes, string Mime);
     private volatile Photo? currentPhoto;
 
-    // No network or disk. Only the current, already authorized picture may be read.
+    // Only the current image or the app-owned single-video relay is accessible.
     private sealed class OfflineClient(MediaSurface owner) : WebViewClient
     {
         public override WebResourceResponse? ShouldInterceptRequest(NativeView? view, IWebResourceRequest? request)
         {
             if (request?.IsForMainFrame == true && request.Url?.Scheme == "data") return null;
+            if (owner.playback is { } video && request?.Url?.ToString() == video.Url) return null;
             var photo = owner.currentPhoto;
             if (photo == null || request?.Url?.ToString() != photo.Url)
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, Stream.Null);
@@ -67,7 +68,7 @@ internal sealed partial class MediaSurface
         settings.JavaScriptEnabled = true;
         settings.AllowFileAccess = false;
         settings.AllowContentAccess = false;
-        settings.BlockNetworkLoads = true;
+        settings.BlockNetworkLoads = false;
         settings.CacheMode = CacheModes.NoCache;
         view.SetBackgroundColor(Android.Graphics.Color.Black);
         view.SetWebViewClient(new OfflineClient(this));

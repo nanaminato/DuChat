@@ -4,10 +4,30 @@ DuChat 是可自托管的即时通讯应用。[共享客户端](src/DuChat.Clien
 
 - 邀请码注册、登录、资料、账号安全、设备撤销、屏蔽和好友申请。
 - 私聊、群组、群话题、群管理、频道订阅、管理员权限、讨论组和帖子评论。
-- 回复、转发、收藏、搜索、编辑、删除、置顶、图片与文件。每条消息可有一个非空附件，上限 5 MiB。
+- 回复、转发、收藏、搜索、编辑、删除、置顶、图片与文件。每条消息可有一个非空附件，上限 2 GiB。图片和视频支持缩略图。MP4、MOV、MKV、AVI 和 WebM 支持自动转码、按需播放和拖动进度，下载保留原件。
 - 文件夹、归档、静音、简体中文、繁体中文、英语、日语、西班牙语，以及七套明暗主题、强调色和聊天背景。
 
 参阅[客户端设计](docs/uno-design.md)和[代码导航](docs/uno-design.md#客户端代码导航)，了解各平台实现、目录职责和常用调用路径。
+
+## 标准模式存储升级
+
+**新版服务端首次打开含旧版附件内容列的数据库时，会自动清空全部聊天记录、收藏、附件、消息回应和讨论串。** 账号、好友、群组、频道、成员关系和设置保留。请同时更新服务端和客户端。客户端发现旧缓存或待发队列时会提示确认，取消后保留本机数据并返回登录页。个人模式不受此次升级影响。
+
+- 新消息和文件索引保存在数据库中，附件按内容去重，默认写入 `data/storage/objects`。备份时请停服并一起保存数据库、存储目录和密钥目录。
+- 发送时先将附件分块暂存在设备上，排队后可点待发气泡暂停或继续。发送中断后，重新连接会核对进度。下载中断后再次选择同一附件下载，可接续已保存的分块。浏览器存储配额和设备剩余空间会限制实际可传大小。
+- 断网时可浏览和搜索已在本机缓存的消息。Windows 和 Android 还支持已有会话离线启动。网页首次加载仍需连接服务器。更多细节见[存储与同步](docs/storage.md)。
+
+### 缩略图、视频转码和自动清理
+
+缩略图和自动转码需要服务端安装带 libx264 和 AAC 编码器的 FFmpeg。可直接配置 `Chat__FFmpeg` 为程序的绝对路径，或将 `ffmpeg` 放在 PATH 上。Windows 还可以在项目根目录运行以下命令，`start.ps1` 和 `tools/LocalServer.ps1` 会自动查找该目录中的可执行文件。
+
+```powershell
+python -m pip install --target data/ffmpeg-runtime imageio-ffmpeg
+```
+
+标准模式默认后台转码，兼容的 H.264 MP4 直接播放。播放副本占用额外磁盘空间。设 `Chat__Transcode=false` 可关闭自动转码，仍能生成缩略图。详见[播放和转码规则](docs/storage.md#缩略图和流式播放)。
+
+服务端每小时检查一次存储。无引用的文件经过 24 小时宽限期后才会删除，转发和收藏仍在使用的文件会保留。每个会话默认保留最新 4096 条同步事件，压缩同步日志不删除聊天正文。详见[清理规则和恢复机制](docs/storage.md#自动维护)。
 
 ## 个人模式与标准模式
 
@@ -43,7 +63,7 @@ DuChat 是可自托管的即时通讯应用。[共享客户端](src/DuChat.Clien
 
 在宽屏上拖动会话列表右边缘可调整宽度，双击边缘恢复默认。点击会话标题可查看资料、共享图片、文件、链接和本会话收藏。右键消息或在手机上长按，可回应、回复、复制、收藏或多选转发。同一用户对一条消息可以留一个回应，点已选表情可撤回。聊天设置可切换双击回复和双击回应，还能选择快捷表情。桌面客户端支持 Ctrl + K 搜索全部、Ctrl + F 搜索当前会话、Ctrl + Tab 切换会话、空输入框按 ↑ 编辑上一条消息。浏览器可能会占用部分快捷键。
 
-同时更新服务端与客户端后即可使用收藏来源、共享内容分类、消息回应、日期搜索和语音消息。首次启动新服务会自动补充数据库字段和回应表。只有新转发到收藏的消息会记录来源会话。
+同时更新服务端与客户端后即可使用收藏来源、共享内容分类、消息回应、日期搜索和语音消息。只有新转发到收藏的消息会记录来源会话。
 
 - 点击左栏搜索框，可按会话、图片、视频、文件、链接、语音、群聊或频道筛选。右侧的「…」能展开全部分类。最近搜索只在本机保留点开过的会话，支持逐条移除和清空。
 - 点击会话标题栏的搜索图标，再点日历按本地日期查找。点击聊天记录里的日期也能打开日历。桌面在左栏展示结果，手机单独展示搜索页，定位原消息后可返回筛选结果。
@@ -59,7 +79,7 @@ DuChat 是可自托管的即时通讯应用。[共享客户端](src/DuChat.Clien
 
 - 设置右上角的「…」可以编辑资料、显示账号二维码、管理登录设备或退出登录。搜索也能直接找到缓存、下载、夜间模式和屏蔽名单。语言列表支持按名称和语言代码筛选。
 - 「通知与声音」中的聊天类型、声音、消息预览随账号同步。应用内提示和窗口标题未读数的计数方式保存在当前客户端。
-- 「高级设置」可按私聊、群组和频道控制聊天图片的自动下载。关闭后点击图片仍可查看。「缓存管理」可清除已缓存图片和原生客户端的离线消息副本，保留服务器消息、已下载文件和待发队列。
+- 「高级设置」可按私聊、群组和频道控制聊天图片的自动下载。关闭后点击图片仍可查看。「缓存管理」可清除已缓存图片和本机的离线消息副本，保留服务器消息、已下载文件和待发队列。
 - 「扬声器和麦克风」支持调节语音消息的播放音量。Windows 可选择本机设备，Android 与网页使用系统默认设备。调节音量不改变发送的音频文件。
 - 「电池和动画」可单独控制设置页动画和回到最新消息时的平滑滚动。节能模式临时关闭这两项和聊天图片自动下载，退出节能后恢复原有偏好。
 
@@ -87,14 +107,14 @@ dotnet workload install wasm-tools android
 pwsh -File ./start.ps1
 ```
 
-脚本通过 `dotnet publish` 将 Uno WebAssembly 客户端发布到 `data/web/wwwroot`，将服务器发布到 `data/server`，只监听本机。打开 [DuChat](http://127.0.0.1:5190/chat)，使用终端显示的邀请码注册。另一个账号请使用独立浏览器配置文件或隐私窗口。已有账号可直接登录。账号、聊天记录和附件仍在 `data/chat.db`，会话密钥仍在 `data/keys`。请限制这些目录的访问权限。
+脚本通过 `dotnet publish` 将 Uno WebAssembly 客户端发布到 `data/web/wwwroot`，将服务器发布到 `data/server`，只监听本机。打开 [DuChat](http://127.0.0.1:5190/chat)，使用终端显示的邀请码注册。另一个账号请使用独立浏览器配置文件或隐私窗口。已有账号可直接登录。账号、聊天记录和附件索引在 `data/chat.db`，附件在 `data/storage`，会话密钥在 `data/keys`。请限制这些目录的访问权限。
 
 - 按 Ctrl+C 停止。重新构建前先停止正在使用同一发布目录的实例。仅重启可加 `-SkipBuild`。端口冲突可加 `-Port 5191`。同一 SQLite 数据库请只运行一个实例。
 - 启动时默认生成新邀请码。若要保持不变，请事先设置 `Chat__Invite`。勿将控制台输出或邀请码提交到仓库。
 
 ### 登录 Windows 后自动启动与同账号同步
 
-在同一服务器上，自己的电脑、手机和平板只需注册一个账号。登录页选择「使用邀请码注册」，填写 3–32 位英文字母、数字或下划线组成的账号、10–128 位密码及邀请码，选择「注册并登录」。其余设备直接登录。主菜单的「我的收藏」能直接发送文字和文件，使用同一账号的设备共享内容。收藏保存在服务端，单个附件上限 5 MiB。不同使用者请分开注册。登录会话有效期为 7 天。
+在同一服务器上，自己的电脑、手机和平板只需注册一个账号。登录页选择「使用邀请码注册」，填写 3–32 位英文字母、数字或下划线组成的账号、10–128 位密码及邀请码，选择「注册并登录」。其余设备直接登录。主菜单的「我的收藏」能直接发送文字和文件，使用同一账号的设备共享内容。收藏保存在服务端，单个附件上限 2 GiB。不同使用者请分开注册。登录会话有效期为 7 天。
 
 Windows 可选用 [LocalServer.ps1](tools/LocalServer.ps1) 在当前用户登录后启动标准模式。它与 `start.ps1` 共用 SQLite、密钥和网页发布目录，两种启动方式不要同时运行。请先发布服务端和网页，再从项目根目录执行。此方式适用于可信的私有 IPv4 `/24` 局域网。电脑可以通过 DHCP 获取地址。
 
@@ -150,8 +170,11 @@ dotnet publish src/DuChat.Server -c Release -o data/server
 | `Chat__Invite` | 注册邀请码，使用至少 24 个字符的随机值。 |
 | `Chat__Client` | 指向 `data/web/wwwroot`。 |
 | `Chat__Keys` | 私有密钥目录，放在静态资源目录之外。 |
+| `Chat__Storage` | 私有附件存储目录，默认是密钥目录同级的 `storage`。必须位于静态资源目录之外。 |
+| `Chat__FFmpeg` | FFmpeg 可执行文件路径。缺少时无法生成新缩略图，原件和视频流仍可访问。 |
+| `Chat__EventLimit` | 每个会话保留的同步事件条数，默认 4096，最小 50。 |
 | `ChatDatabase__Provider` | `Sqlite` 或 `MySql`。直接启动服务时默认 MySQL。 |
-| `ConnectionStrings__Chat` | SQLite 使用 `Data Source=/absolute/path/chat.db`。MySQL 8.4 需要预先建库并授权建表、修改表结构和读写。 |
+| `ConnectionStrings__Chat` | SQLite 使用 `Data Source=/absolute/path/chat.db`。MySQL 8.4 需要预先建库并授权建表、修改表结构、创建索引和读写。 |
 
 切换数据库不会迁移历史。Web Push 使用 HTTPS 或受信任的本机来源，联系地址由 `ChatPush__Subject` 配置。要使用 Android 云推送，请为 `dev.duchat.client` 在 Firebase 中注册应用，将配置放在 `src/DuChat.Client/google-services.json`，并为服务器设置相同的 `ChatFcm__ProjectId` 和 Google 应用默认凭据。未配置 Firebase 时仍可使用前台聊天。请勿提交任何本机凭据。
 
@@ -165,14 +188,27 @@ dotnet run --project tests/DuChat.Personal.Tests -c Release
 python tests/localization.py
 python tests/smoke.py
 python tests/extended.py
+python tests/storage.py
+dotnet run --project tests/DuChat.Storage.Tests -c Release
+dotnet run --project tests/DuChat.Media.Tests -c Release
+
+# 完整续传测试需要至少 2 GiB 额外空间，可用 --mib 64 缩小
+python tests/large_transfer.py
+# 以下媒体测试需要 FFmpeg
+python tests/media_storage.py
+python tests/transcode.py
 
 # 可选，需 Node.js、Chrome 和 Playwright
 npm install --prefix data/ui-tests playwright --no-audit --no-fund
 $env:NODE_PATH = (Resolve-Path data/ui-tests/node_modules).Path
 python tests/web_ui.py
+python tests/storage_ui.py
 python tests/viewer_ui.py
+python tests/stream_ui.py
 python tests/avatar_ui.py
 python tests/live_ui.py
 ```
+
+需要真机或独立数据库的测试见 [Android 真机和 MySQL 压测](docs/storage.md#android-真机和-mysql-压测)。
 
 服务端测试覆盖身份校验、权限、消息、附件、群组、频道、讨论和重启持久化。网页测试以 1152 × 760 的逻辑视口操作实际 Skia 画布，验证登录、已读、实时收信、丢失响应后的自动重试和消息去重。通话测试使用两个隔离浏览器上下文和模拟音视频设备，同时验证无声 WebM 播放。界面布局变更后，应一并复核测试点击位置。

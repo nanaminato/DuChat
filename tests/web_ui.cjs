@@ -74,9 +74,9 @@ async function test(browser) {
     await page.waitForTimeout(950);
     // A pinned saved room must remain accessible from the drawer only.
     await choose(26, 26);
-    const savedHistory = response(api + 'rooms/' + process.env.TEST_SAVED + '/messages');
+    const savedHistory = response(api + 'rooms/' + process.env.TEST_SAVED + '/changes');
     await choose(110, 377);
-    assert.equal((await (await savedHistory).json())[0].text, 'private note');
+    assert.equal((await (await savedHistory).json()).messages[0].text, 'private note');
     const read = response(api + 'rooms/' + room + '/read', 'POST');
     await page.mouse.click(130, 83);
     assert.equal((await read).status(), 204);
@@ -87,7 +87,8 @@ async function test(browser) {
     await page.setViewportSize({ width: 375, height: 760 });
     await page.waitForTimeout(500);
     await choose(22, 27);
-    const mobileHistory = response(messages);
+    const changes = messages.replace('/messages', '/changes?after=');
+    const mobileHistory = page.waitForResponse(r => r.url().startsWith(changes));
     await choose(112, 89);
     assert.ok((await mobileHistory).ok());
     await page.setViewportSize({ width: 1152, height: 760 });
@@ -95,9 +96,9 @@ async function test(browser) {
     const peer = await browser.newContext();
     const send = (url, data) => peer.request.post(url, { data, headers: { 'X-DuChat': '1' } });
     assert.ok((await send(api + 'login', { name: 'sender', password })).ok());
-    const refresh = response(messages, 'GET', 6500);
+    const refresh = page.waitForResponse(r => r.url().startsWith(changes), {timeout: 6500});
     assert.ok((await send(messages, { text: '实时推送', clientId: require('node:crypto').randomUUID() })).ok());
-    assert.equal((await (await refresh).json()).at(-1).text, '实时推送');
+    assert.equal((await (await refresh).json()).messages.at(-1).text, '实时推送');
     await page.waitForTimeout(750);
     const receiver = await peer.newPage();
     const peerSocket = receiver.waitForEvent('websocket', ws => ws.url().endsWith('/hubs/chat'));

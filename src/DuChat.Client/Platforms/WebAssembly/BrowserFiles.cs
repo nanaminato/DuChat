@@ -9,5 +9,11 @@ internal static partial class BrowserFiles
         [JSMarshalAs<JSType.Function<JSType.Number, JSType.String>>] Action<double, string> receive);
 
     [JSImport("readIncomingFile", "duchat")]
-    internal static partial Task<string> Read();
+    internal static partial Task<string> Read(string id, double offset);
+    [JSImport("claimFile", "duchat")]
+    internal static partial string Claim();
+    [JSImport("releaseFile", "duchat")]
+    internal static partial void Release(string id);
+    [JSImport("chooseFile", "duchat")]
+    internal static partial Task<string> Choose();
 }

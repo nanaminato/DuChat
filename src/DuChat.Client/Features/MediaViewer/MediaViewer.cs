@@ -16,8 +16,10 @@ public sealed partial class MainPage
     private static bool IsPhoto(JsonObject msg) => !msg.Flag("deleted") &&
         msg["attachment"].Str("mime") is "image/jpeg" or "image/png" or "image/webp" or "image/gif";
 
+    private static bool Previewable(JsonObject msg) => msg["attachment"].Num("size") <= 5 * 1024 * 1024;
+
     private static bool IsVisual(JsonObject msg) => IsPhoto(msg) || !msg.Flag("deleted") &&
-        msg["attachment"].Str("mime") is "video/mp4" or "video/webm";
+        msg["attachment"].Str("mime").StartsWith("video/", StringComparison.Ordinal);
 
     private Task ViewMedia(IEnumerable<JsonObject> source, JsonObject current)
     {
@@ -50,7 +52,7 @@ public sealed partial class MainPage
         try
         {
 #if __ANDROID__
-            pictures.TryGetValue(items[index].Path, out var thumbnail);
+            pictures.TryGetValue(items[index].Message is { } m ? MessagePath(m) + "/thumbnail" : items[index].Path, out var thumbnail);
             surface.Preview(thumbnail);
 #endif
             await LoadMedia(surface, surface.Open());
@@ -126,6 +128,7 @@ public sealed partial class MainPage
     private async Task LoadMedia(MediaSurface surface, Task? opening = null)
     {
         var source = api;
+        surface.StopVideo();
         mediaLoad?.Cancel();
         using var loading = mediaLoad = new CancellationTokenSource();
         var id = ++mediaVersion;
@@ -134,7 +137,8 @@ public sealed partial class MainPage
         var photo = !item.Mime.StartsWith("video/", StringComparison.Ordinal);
         bool Current() => media == surface && source == api && id == mediaVersion && signedIn;
         // Start any missing download while the Android viewer is being initialized.
-        var bytesTask = photo ? PhotoBytes(item.Path, loading.Token) : source.Bytes(item.Path, loading.Token);
+        var imagePath = msg != null && !Previewable(msg) ? MessagePath(msg) + "/thumbnail" : item.Path;
+        var bytesTask = photo ? PhotoBytes(imagePath, loading.Token) : Task.FromResult(Array.Empty<byte>());
         if (opening != null)
         {
             try { await opening; }
@@ -153,6 +157,18 @@ public sealed partial class MainPage
                 ("index", mediaIndex), ("count", gallery.Count), ("message", msg != null),
                 ("caption", msg.Str("text")), ("author", msg == null ? item.Name : msg.Str("sender") == user ? AccountName : msg.Str("sender")),
                 ("date", msg == null ? "" : msg.Stamp()), ("animate", AnimateStickers)));
+            if (!Current()) return;
+            if (!photo)
+            {
+                var path = MessagePath(msg!);
+                var converted = await source.PrepareVideo(path, loading.Token,
+                    () => surface.Send(Obj(("action", "preparing"), ("id", id))));
+                if (!Current()) return;
+                var video = await VideoStream.Open(source, path, converted);
+                if (!Current()) { video.Dispose(); return; }
+                await surface.StreamVideo(id, converted ? "video/mp4" : item.Mime, video);
+                return;
+            }
             var bytes = await bytesTask;
             if (!Current()) return;
             string mime = item.Mime;
@@ -173,7 +189,7 @@ public sealed partial class MainPage
                 return;
 #endif
             }
-            // Each chunk is a multiple of three bytes. No cookies or server URLs reach the embedded page.
+            // Photo chunks are a multiple of three bytes.
             const int chunk = 192 * 1024;
             for (int offset = 0; offset < bytes.Length && Current(); offset += chunk)
                 await surface.Chunk(id, Convert.ToBase64String(bytes, offset, Math.Min(chunk, bytes.Length - offset)));

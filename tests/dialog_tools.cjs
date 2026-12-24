@@ -65,15 +65,15 @@ async function run(browser) {
     await page.waitForTimeout(550);
     await click(26, 26);
     const savedPath = api + 'rooms/' + process.env.TEST_SAVED + '/messages';
-    const saved = wait(r => r.url() === savedPath);
+    const saved = wait(r => r.url().startsWith(savedPath.replace('/messages', '/changes')));
     await click(109, 377);
     await saved;
     let uploads = 0;
-    page.on('request', r => { if (r.url() === api + 'attachments') uploads++; });
+    page.on('request', r => { if (r.url().startsWith(api + 'uploads/') && r.method() === 'PUT') uploads++; });
     await page.evaluate(() => {
       const x = 704, y = 339;
       const data = new DataTransfer();
-      data.items.add(new File(['drop fixture'], 'note.txt', {type:'text/plain'}));
+      data.items.add(new File([new Uint8Array(11 * 524288 + 12)], 'note.txt', {type:'text/plain'}));
       const target = document.elementFromPoint(x, y);
       for (const type of ['dragenter', 'dragover', 'drop']) {
         target.dispatchEvent(new DragEvent(type, { clientX:x, clientY:y, bubbles:true, cancelable:true, dataTransfer:data }));
@@ -85,9 +85,9 @@ async function run(browser) {
     const posted = wait(r => r.url() === savedPath && r.request().method() === 'POST');
     await click(1127, 770);
     const stored = await (await posted).json();
-    assert.equal(uploads, 1);
+    assert.equal(uploads, 12);
     assert.equal(stored.attachment.name, 'note.txt');
-    assert.equal(stored.attachment.size, 12);
+    assert.equal(stored.attachment.size, 11 * 524288 + 12);
     assert.deepEqual(errors, []);
   } catch (error) {
     await page.screenshot({path: 'data/dialog-tools-failure.png'});

@@ -8,7 +8,23 @@ public sealed partial class MainPage
     private TextBox? input;
     private bool writable;
     private string renderedTarget = "";
-    private (string Name, byte[] Data)? attachment;
+    private sealed record DraftFile(string Name, long Size, Func<Task<Stream>>? Open, string BrowserId = "")
+    {
+        public static DraftFile FromBytes(string name, byte[] data) => new(name, data.Length,
+            () => Task.FromResult<Stream>(new MemoryStream(data, writable: false)));
+    }
+    private DraftFile? pendingAttachment;
+    private DraftFile? attachment
+    {
+        get => pendingAttachment;
+        set
+        {
+#if __WASM__
+            if (pendingAttachment is { BrowserId.Length: > 0 } old && old != value) BrowserFiles.Release(old.BrowserId);
+#endif
+            pendingAttachment = value;
+        }
+    }
     private string DraftKey => threadPath == "" ? selected : threadPath;
 
     private async Task Quote(JsonObject msg, bool edit)
@@ -88,8 +104,13 @@ public sealed partial class MainPage
         };
         var attach = Icon("\uE723", T("Attach"), async () =>
         {
-            var file = await Pick();
-            if (file != null && DraftKey == key) { attachment = file; Composer(); }
+            var owner = api;
+            var file = await ChooseAttachment();
+            if (file == null) return;
+            if (owner == api && DraftKey == key && !sending) { attachment = file; Composer(); }
+#if __WASM__
+            else BrowserFiles.Release(file.BrowserId);
+#endif
         });
         if (editing > 0) attach.Visibility = Visibility.Collapsed;
         var emoji = emojiPanel = new Grid { Visibility = Visibility.Collapsed };
@@ -147,7 +168,7 @@ public sealed partial class MainPage
         }
         if (attachment is { } pendingFile)
         {
-            var line = Row(0, FileCard(pendingFile.Name, pendingFile.Data.Length), Icon("\uE711", T("Remove"), () =>
+            var line = Row(0, FileCard(pendingFile.Name, pendingFile.Size), Icon("\uE711", T("Remove"), () =>
             { attachment = null; Composer(); input?.Focus(FocusState.Programmatic); return Task.CompletedTask; }));
             line.Margin = new(8, 4, 0, 4);
             stack.Children.Add(line);

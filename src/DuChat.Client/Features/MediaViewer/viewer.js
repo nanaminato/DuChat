@@ -36,6 +36,7 @@ for(const [id,key] of Object.entries({close:'Close',back:'Close',prev:'MediaPrev
 for(const [id,key] of Object.entries({byline:'GoMessage',reset:'ResetZoom',volume:'MediaVolume',speed:'MediaSpeed',seek:'MediaPosition'}))
     label(id,t[key]);
 $('error').firstElementChild.textContent=t.MediaOpenError;
+$('preparing').textContent=t.MediaPreparing;
 $('retry').textContent=t.Retry;
 label('startVideo',t.MediaPlay,'play');
 $('startVideo').onclick=play;
@@ -80,6 +81,7 @@ function dispose() {
     url=null;chunks=[];
 }
 function loading(data) {
+    $('preparing').hidden=true;
     dispose();
     item=data;
     $('title').textContent=data.name;
@@ -203,9 +205,11 @@ function loaded(type, source) {
             node.style.opacity='0';
             node.addEventListener('playing',()=>node.style.opacity='1',{once:true});
         }
-        node.preload='auto';
+        node.preload='metadata';
+        node.referrerPolicy='no-referrer';
         node.onloadedmetadata=()=>{
             if(media!==node)return;
+            if (window.duchatViewer) send("rendered");
             fit();progress();
             $('transport').hidden=false;
             $('busy').hidden=true;
@@ -241,7 +245,8 @@ function navigate(direction) {
     if(item && !$(direction).hidden)send(direction);
 }
 function save(){
-    if(!web||!url)return send('save');
+    // A video URL can represent a converted MP4. Save the message's original.
+    if(!web||!url||isVideo())return send('save');
     const link=document.createElement('a');
     link.href=url; link.download=item.name; link.click();
 }
@@ -364,6 +369,8 @@ window.receiveMedia=data=>{
     if(data.action==='fullscreen')return showFull(data.full);
     if(['in','out','play'].includes(data.action))return actions[data.action]();
     if(data.id!==item?.id)return;
+    if(data.action==='preparing'){$('preparing').hidden=false;return}
+    if(data.action==='loaded'||data.action==='error')$('preparing').hidden=true;
     if(data.action==='chunk') {
         const bin=atob(data.data);
         const bytes=new Uint8Array(bin.length);

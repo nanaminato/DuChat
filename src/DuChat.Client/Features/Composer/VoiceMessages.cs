@@ -78,7 +78,7 @@ public sealed partial class MainPage
             {
                 if (sender != api || target != DraftKey || input == null || !CanSend) return;
                 await Close();
-                attachment = ($"Voice-{DateTime.UtcNow:yyyyMMdd-HHmmss}.wav", data);
+                attachment = DraftFile.FromBytes($"Voice-{DateTime.UtcNow:yyyyMMdd-HHmmss}.wav", data);
                 Composer();
                 await Send();
             }));

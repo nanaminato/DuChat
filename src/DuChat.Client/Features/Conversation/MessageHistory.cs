@@ -9,15 +9,35 @@ public sealed partial class MainPage
         int version = ++request;
         bool firstPage = locateUnread && !older && room.Num("latest") - unreadAfter > 50;
         string query = firstPage ? "?after=" + unreadAfter : older && messages.Count > 0 ? "?before=" + messages[0].Seq() : jump > 0 ? "?before=" + (jump + 1) : "";
-        var result = await api.Call((threadPath == "" ? $"rooms/{selected}/messages" : threadPath) + query);
+        JsonNode result;
+        bool offline = false;
+        var source = api;
+        if (threadPath == "")
+        {
+            List<JsonObject> page;
+            try
+            {
+                if (offlineStart) throw new HttpRequestException();
+                page = await snapshots.Fetch(source, room.Id(), query, () => source == api && version == request && signedIn,
+                    window: Math.Max(50, messages.Count));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                offline = true;
+                page = await snapshots.Page(room.Id(), older && messages.Count > 0 ? messages[0].Seq() : jump > 0 ? jump + 1 : long.MaxValue);
+                if (version == request) Toast(T("OfflineLocalHistory"));
+            }
+            result = new JsonArray(page.Select(m => m.DeepClone()).ToArray());
+        }
+        else result = await source.Call(threadPath + query);
         if (version != request) return;
         var next = (threadPath == "" ? result : result["messages"]).Rows().OrderBy(m => m.Seq()).ToList();
         if (firstPage && next.Count > 0 && next[^1].Seq() < room.Num("latest")) jump = next[^1].Seq();
         if (threadPath != "") thread = result;
         if (older) next.AddRange(messages);
-        else if (messages.Count > 0 && next.Count == 50 && messages[^1].Seq() >= next[0].Seq())
+        else if (query != "" && messages.Count > 0 && next.Count == 50 && messages[^1].Seq() >= next[0].Seq())
             next.InsertRange(0, messages.TakeWhile(m => m.Seq() < next[0].Seq()));
-        if (room.Str("type") == "channel" && thread == null && result.Rows().Any())
+        if (!offline && room.Str("type") == "channel" && thread == null && result.Rows().Any())
         {
             var ids = (older ? result.Rows() : next.TakeLast(50)).Select(m => m.Seq());
             var data = await api.Call("channels/" + selected + "/comments?posts=" + string.Join(",", ids));
@@ -26,26 +46,23 @@ public sealed partial class MainPage
         }
         if (thread != null && thread.Str("groupId") != renderedTarget) { input = null; reply = editing = 0; }
         bool redraw = older || messages.Count == 0 || !next.SequenceEqual(messages, JsonNodeComparer.Instance);
-        if (redraw && OperatingSystem.IsAndroid())
+        if (redraw)
         {
             foreach (var deleted in next.Where(m => m.Flag("deleted")))
             {
                 var path = MessagePath(deleted) + "/attachment";
                 originals.Remove(path);
                 pictures.Remove(path);
+                originals.Remove(MessagePath(deleted) + "/thumbnail");
+                pictures.Remove(MessagePath(deleted) + "/thumbnail");
             }
         }
         messages = next;
         chosen.RemoveWhere(seq => !next.Any(m => m.Seq() == seq && !m.Flag("deleted")));
-        if (!OperatingSystem.IsBrowser() && thread == null && jump == 0 && !older && redraw)
-        {
-            snapshots.Remember(room.Id(), next);
-            _ = Run(snapshots.Save);
-        }
         DrawHeader();
         if (redraw || room.Str("type") == "channel") DrawMessages(older);
         if (CanSend != writable || input == null) Composer();
-        await Mark();
+        if (!offline) await Mark();
     }
 
     private sealed class JsonNodeComparer : IEqualityComparer<JsonObject>
@@ -67,7 +84,7 @@ public sealed partial class MainPage
 
     private async Task MarkVisible()
     {
-        if (!active || locateUnread || jump != 0 || Room == null || !Wide && (searchRoom != "" || globalSearch) || history.ScrollableHeight - history.VerticalOffset > 100) return;
+        if (offlineStart || !active || locateUnread || jump != 0 || Room == null || !Wide && (searchRoom != "" || globalSearch) || history.ScrollableHeight - history.VerticalOffset > 100) return;
         if (messages.Count == 0)
         {
             if (Room.Flag("markedUnread") && Room.Num("latest") == 0)
@@ -90,9 +107,10 @@ public sealed partial class MainPage
         if (messages.Count == 0 || Room == null || thread != null) return;
         long after = messages[^1].Seq();
         int version = ++request;
-        var next = await api.Call($"rooms/{selected}/messages?after={after}");
+        var source = api;
+        var next = await snapshots.Fetch(source, selected, "?after=" + after, () => source == api && request == version && signedIn);
         if (request != version || Room == null) return;
-        var chunk = next.Rows().OrderBy(m => m.Seq()).ToList();
+        var chunk = next.OrderBy(m => m.Seq()).ToList();
         if (chunk.Count == 0) { await Open(selected, latest: true); return; }
         if (Room.Str("type") == "channel")
         {

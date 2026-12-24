@@ -8,7 +8,7 @@ sealed record Room(string Id, string Type, string Title, long Latest, long Read,
     string? AvatarName, string? AvatarVersion, bool PreviewDeleted, long? PinnedMessage, bool CanManage, int ChannelRights = 0, bool SignPosts = false, bool CanModerate = false,
     bool MarkedUnread = false, bool LastSilent = false, string? LastSender = null, long? PeerRead = null,
     bool LastVoice = false, bool LastOutgoing = false, string Description = "", DateTime? MuteUntil = null,
-    long ClearedTo = 0, bool Removed = false, bool Online = false, DateTime? LastSeen = null, bool ChannelOwner = false);
+    long ClearedTo = 0, bool Removed = false, bool Online = false, DateTime? LastSeen = null, bool ChannelOwner = false, long EventCursor = 0);
 sealed record Attachment(string Id, string Name, string Mime, long Size);
 sealed record ChatMessage(string RoomId, long Sequence, string ClientId, string Sender, string Text, long? ReplyTo,
     Attachment? Attachment, bool Edited, bool Deleted, string? ForwardedFrom, DateTime? SentAt, bool DiscussionRoot = false,
@@ -21,7 +21,7 @@ sealed record MessageChange(string[] Recipients, DiscussionRoomChange? Discussio
 sealed record DiscussionRoomChange(string Room, string[] Recipients);
 sealed record SendResult(ChatMessage Message, string[] Recipients, bool IsNew, DiscussionRoomChange? Discussion = null);
 
-sealed partial class ChatStore(string connection, bool fcmEnabled, string provider = "MySql")
+sealed partial class ChatStore(string connection, bool fcmEnabled, string provider, string storage)
 {
     private readonly bool sqlite = ParseProvider(provider);
     private readonly string connectionString = ParseProvider(provider)
@@ -175,7 +175,8 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
                   SELECT 1 FROM chat_friends cf WHERE cf.accepted AND
                   ((cf.low_id=@user AND cf.high_id=p.user_id) OR (cf.high_id=@user AND cf.low_id=p.user_id)))
                   AND NOT EXISTS(SELECT 1 FROM chat_blocks b WHERE (b.blocker_id=@user AND b.target_id=p.user_id)
-                     OR (b.blocker_id=p.user_id AND b.target_id=@user)) THEN p.user_id END,peer.last_seen,COALESCE(r.type='channel' AND r.owner_id=@user,FALSE)
+                     OR (b.blocker_id=p.user_id AND b.target_id=@user)) THEN p.user_id END,peer.last_seen,COALESCE(r.type='channel' AND r.owner_id=@user,FALSE),
+              COALESCE((SELECT MAX(e.id) FROM chat_events e WHERE e.room_id=r.id),0)
             FROM chat_members m JOIN chat_rooms r ON r.id=m.room_id
             LEFT JOIN chat_space_profiles sp ON sp.room_id=r.id
             LEFT JOIN chat_rooms gr ON gr.type='group' AND gr.id=IF(r.type='topic',r.parent_id,r.id)
@@ -203,7 +204,7 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
                 reader.IsDBNull(25) ? null : reader.GetInt64(25), reader.GetBoolean(26), reader.GetBoolean(27), reader.GetString(28),
                 ReadTimestamp(reader, 29), reader.GetInt64(30), reader.GetBoolean(31),
                 !reader.IsDBNull(32) && peers?.Online(reader.GetString(32)) == true,
-                reader.IsDBNull(32) ? null : ReadTimestamp(reader, 33), reader.GetBoolean(34)));
+                reader.IsDBNull(32) ? null : ReadTimestamp(reader, 33), reader.GetBoolean(34), reader.GetInt64(35)));
         return rooms.ToArray();
     }
 
@@ -313,6 +314,13 @@ sealed partial class ChatStore(string connection, bool fcmEnabled, string provid
                 """, ("room", room), ("seq", seq), ("root", root));
             await comment.ExecuteNonQueryAsync();
         }
+        if (attachment != null)
+        {
+            await using var retain = Command(db, tx,
+                "UPDATE chat_attachments SET orphaned_at=NULL WHERE id=@id AND orphaned_at IS NOT NULL", ("id", attachment.Id));
+            await retain.ExecuteNonQueryAsync();
+        }
+        await RecordEvent(db, tx, room, seq, "created");
         await EnqueuePush(db, tx, room, seq, user);
         if (fcmEnabled) await EnqueueFcmMessage(db, tx, room, seq, user);
         var recipients = await MessageRecipients(db, tx, room);

@@ -26,7 +26,7 @@ sealed partial class ChatStore
 // a short-lived, scoped capability. Neither an account cookie nor a password leaves the client.
 static class LiveEndpoints
 {
-    private record VideoGrant(string User, string Device, string Room, long Seq, DateTime Expires);
+    private record VideoGrant(string User, string Device, string Room, long Seq, DateTime Expires, bool Streaming, bool Converted);
     private sealed class Leg(string user, string device)
     {
         public string User { get; } = user;
@@ -64,7 +64,7 @@ static class LiveEndpoints
             calls.RemoveAll(c => c.Stale(now));
             foreach (var pair in videos.Where(v => v.Value.Expires < now).ToArray()) videos.Remove(pair.Key);
         }
-        secured.MapPost("/rooms/{room:guid}/messages/{seq:long}/play", async (Guid room, long seq, HttpContext ctx) =>
+        secured.MapPost("/rooms/{room:guid}/messages/{seq:long}/play", async (Guid room, long seq, bool? stream, bool? converted, HttpContext ctx) =>
         {
             var user = ChatSettingsEndpoints.Id(ctx.User);
             if (!await store.CanPlay(user, room.ToString(), seq)) return Results.NotFound();
@@ -73,9 +73,36 @@ static class LiveEndpoints
             {
                 Expire();
                 if (videos.Values.Count(v => v.User == user) >= 20) return Results.StatusCode(429);
-                videos[token] = new(user, ChatSettingsEndpoints.Device(ctx.User), room.ToString(), seq, DateTime.UtcNow.AddMinutes(1));
+                videos[token] = new(user, ChatSettingsEndpoints.Device(ctx.User), room.ToString(), seq,
+                    DateTime.UtcNow.AddMinutes(stream == true ? 240 : 1), stream == true, converted == true);
             }
             return Results.Ok(new { token });
+        });
+        // A sandboxed viewer has no account cookie. Authorize every range against
+        // the originating device and message, even when the player seeks backwards.
+        api.MapGet("/live/stream/{token}", async (string token, HttpResponse response) =>
+        {
+            VideoGrant? grant;
+            lock (gate)
+            {
+                Expire();
+                if (!videos.TryGetValue(token, out grant) || !grant.Streaming) return Results.NotFound();
+            }
+            if (!await store.ActiveDevice(grant.User, grant.Device)) return Results.NotFound();
+            var file = await store.Download(grant.User, grant.Room, grant.Seq);
+            if (file != null && grant.Converted) file = store.Playback(file);
+            if (file?.Mime is not ("video/mp4" or "video/webm")) return Results.NotFound();
+            response.Headers["X-Content-Type-Options"] = "nosniff";
+            return Results.File(file.Path, file.Mime, enableRangeProcessing: true);
+        });
+        secured.MapDelete("/live/stream/{token}", (string token, HttpContext ctx) =>
+        {
+            lock (gate)
+            {
+                if (videos.TryGetValue(token, out var grant) && grant.Streaming &&
+                    grant.Device == ChatSettingsEndpoints.Device(ctx.User)) videos.Remove(token);
+            }
+            return Results.NoContent();
         });
         api.MapPost("/live/play", async (Signal input) =>
         {
@@ -83,12 +110,13 @@ static class LiveEndpoints
             lock (gate)
             {
                 Expire();
-                if (input.Token == null || !videos.Remove(input.Token, out grant)) return Results.NotFound();
+                if (input.Token == null || !videos.TryGetValue(input.Token, out grant) || grant.Streaming) return Results.NotFound();
+                videos.Remove(input.Token);
             }
             if (!await store.ActiveDevice(grant.User, grant.Device)) return Results.NotFound();
             var file = await store.Download(grant.User, grant.Room, grant.Seq);
             return file?.Mime is "video/mp4" or "video/webm" or "image/gif"
-                ? Results.File(file.Content, file.Mime) : Results.NotFound();
+                ? Results.File(file.Path, file.Mime) : Results.NotFound();
         });
         secured.MapPost("/rooms/{room:guid}/call", async (Guid room, CallRequest input, HttpContext ctx, ChatConnections connections, IHubContext<ChatHub> hub) =>
         {

@@ -21,7 +21,7 @@ sealed partial class ChatStore
             await using var create = Command(db, null, """
                 CREATE TABLE IF NOT EXISTS chat_attachments (
                     id CHAR(36) PRIMARY KEY, owner_id CHAR(36) NOT NULL, name VARCHAR(180) NOT NULL,
-                    mime VARCHAR(32) NOT NULL, size INT NOT NULL, content MEDIUMBLOB NOT NULL,
+                    mime VARCHAR(32) NOT NULL, size BIGINT NOT NULL, object_key CHAR(64) NOT NULL,
                     FOREIGN KEY(owner_id) REFERENCES chat_accounts(id)
                 ) CHARACTER SET utf8mb4;
                 CREATE TABLE IF NOT EXISTS chat_reactions (
@@ -73,12 +73,18 @@ sealed partial class ChatStore
             await AddColumn("chat_rooms", "parent_id", "CHAR(36) NULL REFERENCES chat_rooms(id)");
             await AddColumn("chat_rooms", "owner_id", "CHAR(36) NULL REFERENCES chat_accounts(id)");
             await AddColumn("chat_messages", "sent_at", "DATETIME(6) NULL");
-            await UpgradeVideoTypes(db);
+
             await UpgradeSettings(db);
             await UpgradeIdentity(db);
             await UpgradeSocial(db);
             await UpgradePush(db);
             await AddColumn("chat_fcm_devices", "installation_id", "BOOLEAN NOT NULL DEFAULT FALSE");
+            await InitializeChannelDiscussions();
+            await UpgradeStorage(db);
+            await AddColumn("chat_attachments", "orphaned_at", "DATETIME(6) NULL");
+            await AddColumn("chat_rooms", "event_floor", "BIGINT NOT NULL DEFAULT 0");
+            await StorageIndexes(db);
+            await UpgradeVideoTypes(db);
         }
         finally
         {
@@ -113,27 +119,6 @@ sealed partial class ChatStore
         }
     }
 
-    public async Task<Attachment?> Upload(string user, StoredFile file, Guid? uploadId)
-    {
-        var result = new Attachment((uploadId ?? Guid.NewGuid()).ToString(), file.Name, file.Mime, file.Content.Length);
-        await using var db = await Open();
-        await using var tx = await db.BeginTransactionAsync();
-        await using var cmd = Command(db, tx, """
-            INSERT INTO chat_attachments(id,owner_id,name,mime,size,content) VALUES(@id,@user,@name,@mime,@size,@content)
-            ON DUPLICATE KEY UPDATE id=id
-            """, ("id", result.Id), ("user", user), ("name", file.Name), ("mime", file.Mime), ("size", file.Content.Length), ("content", file.Content));
-        await cmd.ExecuteNonQueryAsync();
-        await using var lookup = Command(db, tx, """
-            SELECT name,mime,content FROM chat_attachments WHERE id=@id AND owner_id=@user FOR UPDATE
-            """, ("id", result.Id), ("user", user));
-        bool matches;
-        await using (var saved = await lookup.ExecuteReaderAsync())
-            matches = await saved.ReadAsync() && saved.GetString(0) == file.Name
-                && saved.GetString(1) == file.Mime && saved.GetFieldValue<byte[]>(2).AsSpan().SequenceEqual(file.Content);
-        await tx.CommitAsync();
-        return matches ? result : null;
-    }
-
     public async Task<bool> CanPlay(string user, string room, long seq)
     {
         await using var db = await Open();
@@ -141,27 +126,29 @@ sealed partial class ChatStore
             SELECT 1 FROM chat_messages msg JOIN chat_members m ON m.room_id=msg.room_id AND m.user_id=@user
             JOIN chat_attachments f ON f.id=msg.attachment_id
             WHERE msg.room_id=@room AND msg.seq=@seq AND msg.seq>m.cleared_to AND NOT msg.deleted
-              AND f.mime IN ('video/mp4','video/webm','image/gif')
+              AND (f.mime LIKE 'video/%' OR f.mime='image/gif')
             """, ("user", user), ("room", room), ("seq", seq));
         return await cmd.ExecuteScalarAsync() != null;
     }
 
-    public async Task<StoredFile?> Download(string user, string room, long seq)
+    public async Task<DiskFile?> Download(string user, string room, long seq)
     {
         await using var db = await Open();
         await using var cmd = Command(db, null, """
-            SELECT f.name,f.mime,f.content FROM chat_messages msg
+            SELECT f.name,f.mime,f.object_key,f.size FROM chat_messages msg
             JOIN chat_members m ON m.room_id=msg.room_id AND m.user_id=@user AND msg.seq>m.cleared_to
             JOIN chat_attachments f ON f.id=msg.attachment_id
             WHERE msg.room_id=@room AND msg.seq=@seq AND NOT msg.deleted
             """, ("user", user), ("room", room), ("seq", seq));
         await using var reader = await cmd.ExecuteReaderAsync();
-        return await reader.ReadAsync() ? new(reader.GetString(0), reader.GetString(1), reader.GetFieldValue<byte[]>(2)) : null;
+        if (!await reader.ReadAsync()) return null;
+        var file = new FileInfo(ObjectPath(reader.GetString(2)));
+        return file.Exists && file.Length == reader.GetInt64(3) ? new(reader.GetString(0), reader.GetString(1), file.FullName) : null;
     }
 
     private static async Task<Attachment?> OwnedAttachment(DbConnection db, DbTransaction tx, string user, string id)
     {
-        await using var cmd = Command(db, tx, "SELECT id,name,mime,size FROM chat_attachments WHERE id=@id AND owner_id=@user",
+        await using var cmd = Command(db, tx, "SELECT id,name,mime,size FROM chat_attachments WHERE id=@id AND owner_id=@user FOR UPDATE",
             ("id", id), ("user", user));
         await using var reader = await cmd.ExecuteReaderAsync();
         return await reader.ReadAsync() ? new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3)) : null;
@@ -263,6 +250,7 @@ sealed partial class ChatStore
             ("edited", text is not null), ("deleted", text is null), ("request", requestKey)))
             await update.ExecuteNonQueryAsync();
 
+        await RecordEvent(db, tx, room, seq, text is null ? "deleted" : "edited");
         var recipients = await MessageRecipients(db, tx, room);
         await RecordChannelPostChange(db, tx, room, user, text is null ? "post_deleted" : "post_edited", seq);
         var discussion = await UpdateDiscussionPost(db, tx, room, seq, text);

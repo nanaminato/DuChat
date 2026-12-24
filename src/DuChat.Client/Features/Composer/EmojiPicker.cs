@@ -84,7 +84,7 @@ public sealed partial class MainPage
             if (suggestion != null)
                 rows.Children.Add(MenuItem("\uE899", emoji + "  " + T("MyStickers"), () =>
                 {
-                    attachment = (suggestion.Str("name"), Convert.FromBase64String(suggestion.Str("data")));
+                    attachment = DraftFile.FromBytes(suggestion.Str("name"), Convert.FromBase64String(suggestion.Str("data")));
                     Composer();
                     return Task.CompletedTask;
                 }));

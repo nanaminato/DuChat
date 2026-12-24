@@ -64,6 +64,15 @@ public sealed partial class MainPage
     private async Task Refresh(bool full = false)
     {
         var source = api;
+        if (offlineStart)
+        {
+            var me = await source.Call("me");
+            if (source != api || !signedIn) return;
+            if (me.Id() != accountId) throw new RequestError(401, "");
+            if (me.Num("storageVersion") != 2) throw new InvalidDataException(T("UpdateServer"));
+            offlineStart = false;
+            full = true;
+        }
         var next = await source.Call("rooms");
         var config = full ? await source.Call("settings") : settings;
         var contacts = full ? await source.Call("friends") : friends;
@@ -74,10 +83,18 @@ public sealed partial class MainPage
         rooms = next;
         UpdateUnreadCount();
         if (searchRoom != "" && ScopedChat == null) EndSearch();
-        PurgeHistory();
+        var stale = await snapshots.Purge(next);
+        if (source == api && signedIn) await SaveOfflineIndex();
+        if (source != api || !signedIn) return;
         last = DateTime.UtcNow;
         DrawList();
         Status();
+        foreach (var id in stale)
+        {
+            if (id == selected && threadPath == "") continue;
+            await snapshots.Fetch(source, id, "", () => source == api && signedIn, cachedOnly: true);
+            if (source != api || !signedIn) return;
+        }
         if (selected == "") return;
         if (Room == null) { await Open(""); return; }
         if (Room.Num("clearedTo") > before.Num("clearedTo") || Room.Flag("removed") && !before.Flag("removed"))
@@ -95,10 +112,10 @@ public sealed partial class MainPage
                 _ = Run(() => Details(current));
         }
         if (Room.Num("peerRead") != before.Num("peerRead")) DrawMessages();
-        if (full || threadPath != "" || Room.Str("type") == "channel" || Room.Num("revision") != before.Num("revision") || Room.Num("latest") != before.Num("latest") ||
+        if (full || stale.Contains(selected) || threadPath != "" || Room.Str("type") == "channel" || Room.Num("revision") != before.Num("revision") || Room.Num("latest") != before.Num("latest") ||
             Room.Num("pinnedMessage") != before.Num("pinnedMessage") || Room.Str("title") != before.Str("title"))
         {
-            if (threadPath != "" || jump == 0) await Fetch();
+            if (threadPath != "" || jump == 0 || stale.Contains(selected)) await Fetch();
             else DrawHeader();
         }
         else await Mark();

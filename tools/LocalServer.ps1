@@ -150,6 +150,10 @@ try {
     $vars['Chat__Url'] = $local
     $vars['Chat__Client'] = $client
     $vars['Chat__Keys'] = Join-Path $data 'keys'
+    if (!$env:Chat__FFmpeg) {
+        $binary = Get-ChildItem -LiteralPath (Join-Path $data 'ffmpeg-runtime/imageio_ffmpeg/binaries') -Filter 'ffmpeg*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($binary) { $vars['Chat__FFmpeg'] = $binary.FullName }
+    }
     $vars['Chat__Invite'] = $credentials.Password
     $vars['ChatDatabase__Provider'] = 'Sqlite'
     $vars['ConnectionStrings__Chat'] = 'Data Source="' + (Join-Path $data 'chat.db') + '"'

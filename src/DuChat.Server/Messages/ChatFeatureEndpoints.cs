@@ -43,6 +43,16 @@ static class ChatFeatureEndpoints
                     start?.UtcDateTime, end?.UtcDateTime));
         });
 
+        api.MapGet("/rooms/{room:guid}/changes", async (Guid room, long? after, ClaimsPrincipal user) =>
+        {
+            if (after < 0) return Results.BadRequest();
+            var page = await store.Changes(Id(user), room.ToString(), after);
+            return page == null ? Results.NotFound() : Results.Ok(page);
+        });
+        api.MapPost("/uploads/{id:guid}", (Guid id, UploadSpec spec, ClaimsPrincipal user) =>
+            store.Transfer(Id(user), id, spec, null, 0));
+        api.MapPut("/uploads/{id:guid}", (Guid id, long offset, HttpRequest request, ClaimsPrincipal user) =>
+            store.Transfer(Id(user), id, null, request, offset));
         api.MapPost("/attachments", async (HttpRequest request, ClaimsPrincipal user) =>
         {
             if (!request.HasFormContentType) return Results.BadRequest("请选择一个文件。");
@@ -67,18 +77,37 @@ static class ChatFeatureEndpoints
             return saved is null ? Results.Conflict("上传标识已被使用。") : Results.Ok(saved);
         });
 
-        api.MapGet("/rooms/{room:guid}/messages/{seq:long}/attachment",
-            async (Guid room, long seq, bool? download, ClaimsPrincipal user, HttpResponse response) =>
+        api.MapGet("/rooms/{room:guid}/messages/{seq:long}/thumbnail",
+            async (Guid room, long seq, ClaimsPrincipal user, Thumbnails thumbnails, CancellationToken ct) =>
             {
                 var file = await store.Download(Id(user), room.ToString(), seq);
+                if (file == null) return Results.NotFound();
+                var bytes = await thumbnails.Get(file, ct);
+                return bytes == null ? Results.NotFound() : Results.Bytes(bytes, "image/jpeg");
+            });
+
+        api.MapPost("/rooms/{room:guid}/messages/{seq:long}/prepare",
+            async (Guid room, long seq, ClaimsPrincipal user, VideoTranscoder videos) =>
+            {
+                var file = await store.Download(Id(user), room.ToString(), seq);
+                if (file == null || VideoTranscoder.Format(file.Mime) == null) return Results.NotFound();
+                var (pending, converted) = videos.Prepare(file);
+                return Results.Ok(new { pending, converted });
+            });
+
+        api.MapGet("/rooms/{room:guid}/messages/{seq:long}/attachment",
+            async (Guid room, long seq, bool? download, bool? converted, ClaimsPrincipal user, HttpResponse response) =>
+            {
+                var file = await store.Download(Id(user), room.ToString(), seq);
+                if (file != null && converted == true && download == null) file = store.Playback(file);
                 if (file is null) return Results.NotFound();
                 response.Headers.CacheControl = "private, no-store";
                 response.Headers["X-Content-Type-Options"] = "nosniff";
                 // A client that already has a save picker consumes the bytes itself.
                 // Sending a second download instruction can hand the request to a download manager.
-                if (download == false) return Results.Bytes(file.Content, "application/octet-stream");
+                if (download == false) return Results.File(file.Path, "application/octet-stream", enableRangeProcessing: true);
                 bool inline = file.Mime.StartsWith("image/") || file.Mime == "audio/wav" || file.Mime.StartsWith("video/");
-                return Results.File(file.Content, file.Mime, download == true || !inline ? file.Name : null, enableRangeProcessing: file.Mime.StartsWith("video/"));
+                return Results.File(file.Path, file.Mime, download == true || !inline ? file.Name : null, enableRangeProcessing: true);
             });
 
         api.MapPost("/rooms/{room:guid}/messages/{seq:long}/edit",
@@ -165,6 +194,10 @@ static class ChatFeatureEndpoints
             return "video/mp4";
         if (data.Length >= 16 && data.StartsWith(new byte[] { 0x1A, 0x45, 0xDF, 0xA3 }) &&
             data[..Math.Min(256, data.Length)].IndexOf("webm"u8) >= 0) return "video/webm";
+        if (data.Length >= 16 && data[4..12].SequenceEqual("ftypqt  "u8)) return "video/quicktime";
+        if (data.Length >= 16 && data.StartsWith(new byte[] { 0x1A, 0x45, 0xDF, 0xA3 }) &&
+            data[..Math.Min(256, data.Length)].IndexOf("matroska"u8) >= 0) return "video/x-matroska";
+        if (data.Length >= 12 && data.StartsWith("RIFF"u8) && data[8..12].SequenceEqual("AVI "u8)) return "video/x-msvideo";
         if (DuChat.VoiceClip.Valid(data)) return "audio/wav";
         return "application/octet-stream";
     }

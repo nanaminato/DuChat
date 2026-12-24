@@ -33,7 +33,7 @@ public sealed partial class MainPage
         else if (msg["attachment"] is JsonObject file && !msg.Flag("deleted"))
         {
             var preview = Stack(4);
-            if (file.Str("mime").StartsWith("image/"))
+            if (visual && file.Str("mime").StartsWith("image/"))
             {
                 var picture = Box(new ProgressRing { Width = 24, Height = 24, IsActive = true }, Field, 10);
                 picture.Width = Math.Clamp(ChatWidth * (Wide ? .46 : .60), 116, 318);
@@ -42,11 +42,17 @@ public sealed partial class MainPage
                 else if (file.Str("name").StartsWith("duchat-sticker-")) picture.Width = picture.Height = 136;
                 preview.Children.Add(picture);
                 if (file.Str("mime") == "image/gif") preview.Children.Add(Label(AnimateStickers ? "▶ GIF" : "GIF", 12, Link, true));
-                if (AutoPhoto(room)) picture.Loaded += (_, _) => _ = Picture(picture, MessagePath(msg) + "/attachment");
+                if (AutoPhoto(room)) picture.Loaded += (_, _) => _ = Picture(picture, MessagePath(msg) + "/thumbnail");
                 else picture.Child = Glyph("\uE896", Link, 28);
             }
-            else if (extended && file.Str("mime").StartsWith("video/"))
-                preview.Children.Add(Box(Stack(8, Glyph("\uE768", "FFFFFF", 32), Label(file.Str("name"), 13, "FFFFFF")), "384F68", 12, 18, 15));
+            else if (visual && extended && file.Str("mime").StartsWith("video/"))
+            {
+                var poster = VideoPoster(msg, AutoPhoto(room));
+                poster.Width = Math.Clamp(ChatWidth * (Wide ? .46 : .60), 116, 318);
+                poster.Height = poster.Width * 9 / 16;
+                preview.Children.Add(poster);
+                preview.Children.Add(Label(file.Str("name"), 13, Link, wrap: true));
+            }
             else preview.Children.Add(FileCard(file.Str("name"), file.Num("size")));
             if (visual) box.Children.Add(preview);
             else box.Children.Add(Tap(preview, () => Download(msg), 0, 1));

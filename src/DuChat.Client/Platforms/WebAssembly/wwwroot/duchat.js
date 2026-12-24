@@ -16,6 +16,43 @@ function transaction(key, value) {
         };
     });
 }
+// One IndexedDB transaction per page, including its synchronization cursor.
+export function historyRange(from, to, limit, changes) {
+    return new Promise((resolve, reject) => {
+        const open = indexedDB.open('duchat-client', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('state');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const db = open.result;
+            const tx = db.transaction('state', changes ? 'readwrite' : 'readonly');
+            const store = tx.objectStore('state');
+            const range = from === to ? null : IDBKeyRange.bound(from, to, false, true);
+            const rows = [];
+            let count = 0;
+            tx.oncomplete = () => { db.close(); resolve(limit ? JSON.stringify(rows) : String(count)); };
+            tx.onabort = () => { db.close(); reject(tx.error); };
+            if (changes) {
+                if (range) store.delete(range);
+                for (const [key, value] of Object.entries(JSON.parse(changes))) {
+                    if (value === null) store.delete(key);
+                    else store.put(value, key);
+                }
+            } else if (!limit) {
+                const request = store.count(range);
+                request.onsuccess = () => { count = request.result; };
+            } else {
+                const request = store.openCursor(range, 'prev');
+                request.onsuccess = () => {
+                    const cursor = request.result;
+                    if (!cursor) return;
+                    rows.push(cursor.value);
+                    if (rows.length < limit) cursor.continue();
+                };
+            }
+        };
+    });
+}
+
 export const read = key => transaction(key);
 export async function save(key,value) { await transaction(key,value); }
 export async function push(key) {
@@ -75,14 +112,33 @@ export function listenFiles(receive) {
     }, true);
 }
 
-export async function readIncomingFile() {
-    const file = incomingFile;
-    if (!file || !file.size || file.size > 5242880) return '';
+const draftFiles = new Map();
+let nextFile = 0;
+function keepFile(file) {
+    if (!file) return '';
+    const id = String(++nextFile);
+    draftFiles.set(id, file);
+    return JSON.stringify({id, size: file.size, name: file.name || 'file'});
+}
+export const claimFile = () => keepFile(incomingFile);
+export const releaseFile = id => draftFiles.delete(id);
+export function chooseFile() {
+    return new Promise(resolve => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.onchange = () => resolve(keepFile(input.files[0]));
+        input.oncancel = () => resolve('');
+        input.click();
+    });
+}
+export async function readIncomingFile(id, offset) {
+    const file = draftFiles.get(id);
+    if (!file) return '';
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = () => reject(reader.error);
         reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
-        reader.readAsDataURL(file);
+        reader.readAsDataURL(file.slice(offset, offset + 524288));
     });
 }
 
